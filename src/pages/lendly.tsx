@@ -51,6 +51,7 @@ import {
 } from '../utils/lendlyAnalytics';
 import type { NavSection } from '../utils/navigation';
 import '../styles/dashboard.css';
+import '../styles/spendly.css';
 import '../styles/lendly.css';
 
 type LendlyTab = 'overview' | 'add' | 'people' | 'analytics';
