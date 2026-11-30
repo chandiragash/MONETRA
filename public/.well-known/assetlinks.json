@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.monetra_thrive.twa",
+      "sha256_cert_fingerprints": [
+        "93:3A:43:53:84:9E:6E:A9:F7:6F:DB:00:5E:74:8D:F9:8A:73:F4:C6:36:31:9C:C2:F4:B7:23:08:77:37:2F:87"
+      ]
+    }
+  }
+]
