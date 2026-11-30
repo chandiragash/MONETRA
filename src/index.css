@@ -5,6 +5,7 @@
 }
 
 :root {
+  --monetra-accent: #176F88;
   font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
   font-weight: 400;
@@ -51,4 +52,144 @@ button, a {
 img {
   max-width: 100%;
   height: auto;
+}
+
+/* =========================================================
+   GLOBAL APPEARANCE PREFERENCES (THEME, ACCENT, DENSITY, MOTION)
+   ========================================================= */
+[data-theme='dark'] body,
+[data-theme='dark'] .dash-shell,
+[data-theme='dark'] .dash-main {
+  background: #0B1120;
+  color: #F1F5F9;
+}
+
+[data-theme='dark'] .dash-topbar,
+[data-theme='dark'] .dash-card,
+[data-theme='dark'] .dash-kpi-card:not(.navy):not(.teal-tint),
+[data-theme='dark'] .sp-kpi-card:not(.navy):not(.teal-tint),
+[data-theme='dark'] .cal-summary-card,
+[data-theme='dark'] .sv-goal-card,
+[data-theme='dark'] .cal-modal,
+[data-theme='dark'] .sp-modal,
+[data-theme='dark'] .st-nav-card,
+[data-theme='dark'] .st-card,
+[data-theme='dark'] .rp-kpi-card,
+[data-theme='dark'] .rp-card,
+[data-theme='dark'] .dash-popover,
+[data-theme='dark'] .dash-summary-card {
+  background: #111827;
+  border-color: #1E293B;
+  color: #F1F5F9;
+}
+
+[data-theme='dark'] .dash-topbar h1,
+[data-theme='dark'] .dash-card-head h3,
+[data-theme='dark'] .dash-section-title,
+[data-theme='dark'] .sp-page-title,
+[data-theme='dark'] .st-nav-item,
+[data-theme='dark'] .st-card-head h2,
+[data-theme='dark'] .st-field,
+[data-theme='dark'] .st-field label,
+[data-theme='dark'] .st-notif-info strong,
+[data-theme='dark'] .st-avatar-actions strong,
+[data-theme='dark'] .st-pref-row strong,
+[data-theme='dark'] .dash-table td,
+[data-theme='dark'] .dash-kpi-card:not(.navy):not(.teal-tint) strong,
+[data-theme='dark'] .sp-kpi-card:not(.navy):not(.teal-tint) strong,
+[data-theme='dark'] .sv-goal-card h3,
+[data-theme='dark'] .rp-kpi-card strong {
+  color: #F1F5F9;
+}
+
+[data-theme='dark'] .dash-topbar p,
+[data-theme='dark'] .sp-page-sub,
+[data-theme='dark'] .st-card-head p,
+[data-theme='dark'] .st-notif-info small,
+[data-theme='dark'] .st-pref-row small,
+[data-theme='dark'] .dash-table th,
+[data-theme='dark'] .dash-muted {
+  color: #94A3B8;
+}
+
+[data-theme='dark'] .dash-table th,
+[data-theme='dark'] .dash-table td,
+[data-theme='dark'] .st-card-head,
+[data-theme='dark'] .st-pref-row,
+[data-theme='dark'] .st-notif-row {
+  border-color: #1E293B;
+}
+
+[data-theme='dark'] .st-field input,
+[data-theme='dark'] .st-field select,
+[data-theme='dark'] .st-field textarea,
+[data-theme='dark'] .cal-filter-select,
+[data-theme='dark'] .cal-search-box,
+[data-theme='dark'] .sp-search input,
+[data-theme='dark'] .sp-filter select,
+[data-theme='dark'] .in-date-bar input {
+  background: #0F172A;
+  border-color: #334155;
+  color: #F1F5F9;
+}
+
+[data-theme='dark'] .dash-btn-ghost,
+[data-theme='dark'] .sp-btn-ghost,
+[data-theme='dark'] .dash-icon-btn,
+[data-theme='dark'] .dash-menu-btn,
+[data-theme='dark'] .dash-avatar-btn,
+[data-theme='dark'] .st-btn-ghost {
+  background: #1E293B;
+  border-color: #334155;
+  color: #E2E8F0;
+}
+
+[data-theme='dark'] .dash-sidebar-collapse-btn {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), 0 0 0 3px #0B1120;
+}
+
+/* Accent Color Support */
+.dash-btn-primary,
+.sp-btn-primary,
+.cal-btn-primary,
+.st-btn-primary,
+.sv-btn-primary {
+  background: var(--monetra-accent, #176F88);
+}
+
+.st-nav-item.active,
+.rp-tab.active,
+.sp-pill.active {
+  background: var(--monetra-accent, #176F88);
+  border-color: var(--monetra-accent, #176F88);
+  color: #FFFFFF;
+}
+
+/* Compact Density Support */
+[data-density='compact'] .dash-content {
+  padding: 16px;
+  gap: 10px;
+}
+
+[data-density='compact'] .dash-card,
+[data-density='compact'] .dash-kpi-card,
+[data-density='compact'] .sp-kpi-card,
+[data-density='compact'] .st-card,
+[data-density='compact'] .sv-goal-card,
+[data-density='compact'] .rp-kpi-card {
+  padding: 13px 15px;
+}
+
+[data-density='compact'] .dash-table th,
+[data-density='compact'] .dash-table td {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+/* Reduced Animations Support */
+[data-reduced-motion='true'] *,
+[data-reduced-motion='true'] *::before,
+[data-reduced-motion='true'] *::after {
+  transition: none !important;
+  animation: none !important;
 }

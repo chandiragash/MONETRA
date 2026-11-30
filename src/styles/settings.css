@@ -327,60 +327,6 @@
     font-size: 12px;
 }
 
-/* GLOBAL THEME & DENSITY SUPPORT */
-[data-theme='dark'] .dash-shell,
-[data-theme='dark'] .dash-main {
-    background: #0B1120;
-    color: #F1F5F9;
-}
-
-[data-theme='dark'] .dash-topbar,
-[data-theme='dark'] .dash-card,
-[data-theme='dark'] .dash-kpi-card:not(.navy):not(.teal-tint),
-[data-theme='dark'] .sp-kpi-card:not(.navy):not(.teal-tint),
-[data-theme='dark'] .cal-summary-card,
-[data-theme='dark'] .sv-goal-card,
-[data-theme='dark'] .cal-modal {
-    background: #111827;
-    border-color: #1E293B;
-    color: #F1F5F9;
-}
-
-[data-theme='dark'] .dash-topbar h1,
-[data-theme='dark'] .dash-card-head h3,
-[data-theme='dark'] .sp-page-title,
-[data-theme='dark'] .st-nav-item,
-[data-theme='dark'] .st-field,
-[data-theme='dark'] .st-notif-info strong,
-[data-theme='dark'] .st-avatar-actions strong,
-[data-theme='dark'] .dash-table td {
-    color: #F1F5F9;
-}
-
-[data-theme='dark'] .st-field input,
-[data-theme='dark'] .st-field select,
-[data-theme='dark'] .cal-filter-select,
-[data-theme='dark'] .cal-search-box {
-    background: #0F172A;
-    border-color: #334155;
-    color: #F1F5F9;
-}
-
-[data-density='compact'] .dash-content {
-    padding: 16px;
-    gap: 10px;
-}
-
-[data-density='compact'] .dash-card,
-[data-density='compact'] .dash-kpi-card {
-    padding: 14px;
-}
-
-[data-reduced-motion='true'] * {
-    transition: none !important;
-    animation: none !important;
-}
-
 /* RESPONSIVE */
 @media (max-width: 960px) {
     .st-layout {

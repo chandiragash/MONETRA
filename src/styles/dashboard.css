@@ -284,7 +284,7 @@
 }
 
 .dash-nav-item.active {
-    background: linear-gradient(135deg, #176F88 0%, #1C88A6 100%);
+    background: linear-gradient(135deg, var(--monetra-accent, #176F88) 0%, #1C88A6 100%);
     border-color: rgba(221, 245, 242, 0.2);
     color: #FFFFFF;
     font-weight: 600;
