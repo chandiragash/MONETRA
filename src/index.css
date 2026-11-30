@@ -127,9 +127,14 @@ img {
 [data-theme='dark'] .cal-search-box,
 [data-theme='dark'] .sp-search input,
 [data-theme='dark'] .sp-filter select,
+[data-theme='dark'] .sp-date-filter,
 [data-theme='dark'] .in-date-bar input {
   background: #0F172A;
   border-color: #334155;
+  color: #F1F5F9;
+}
+
+[data-theme='dark'] .sp-date-filter input {
   color: #F1F5F9;
 }
 

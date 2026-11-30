@@ -697,26 +697,30 @@ export default function Lendly() {
                                     ))}
                                 </select>
 
-                                <input
-                                    type="date"
-                                    className="cal-filter-select"
-                                    value={dateFrom}
-                                    onChange={(e) => {
-                                        setDateFrom(e.target.value);
-                                        setPage(1);
-                                    }}
-                                    aria-label="Lending date from"
-                                />
-                                <input
-                                    type="date"
-                                    className="cal-filter-select"
-                                    value={dateTo}
-                                    onChange={(e) => {
-                                        setDateTo(e.target.value);
-                                        setPage(1);
-                                    }}
-                                    aria-label="Lending date to"
-                                />
+                                <label className="sp-date-filter">
+                                    <span>From</span>
+                                    <input
+                                        type="date"
+                                        value={dateFrom}
+                                        onChange={(e) => {
+                                            setDateFrom(e.target.value);
+                                            setPage(1);
+                                        }}
+                                        aria-label="Lending date from"
+                                    />
+                                </label>
+                                <label className="sp-date-filter">
+                                    <span>To</span>
+                                    <input
+                                        type="date"
+                                        value={dateTo}
+                                        onChange={(e) => {
+                                            setDateTo(e.target.value);
+                                            setPage(1);
+                                        }}
+                                        aria-label="Lending date to"
+                                    />
+                                </label>
                             </div>
 
                             {loading ? (
