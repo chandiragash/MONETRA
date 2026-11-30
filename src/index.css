@@ -148,21 +148,31 @@ img {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), 0 0 0 3px #0B1120;
 }
 
-/* Accent Color Support */
-.dash-btn-primary,
-.sp-btn-primary,
-.cal-btn-primary,
-.st-btn-primary,
-.sv-btn-primary {
+/* Accent Color Support (higher specificity so it overrides module CSS) */
+:root[data-theme] .dash-btn-primary,
+:root[data-theme] .sp-btn-primary,
+:root[data-theme] .cal-btn-primary,
+:root[data-theme] .st-btn-primary,
+:root[data-theme] .sv-btn-primary,
+:root[data-theme] .st-avatar-preview,
+:root[data-theme] .dash-bar-fill,
+:root[data-theme] .dash-progress-fill {
   background: var(--monetra-accent, #176F88);
 }
 
-.st-nav-item.active,
-.rp-tab.active,
-.sp-pill.active {
+:root[data-theme] .st-nav-item.active,
+:root[data-theme] .rp-tab.active,
+:root[data-theme] .sp-pill.active,
+:root[data-theme] .sp-tab.active,
+:root[data-theme] .cal-view-btn.active {
   background: var(--monetra-accent, #176F88);
   border-color: var(--monetra-accent, #176F88);
   color: #FFFFFF;
+}
+
+:root[data-theme] .dash-card-link,
+:root[data-theme] .st-link {
+  color: var(--monetra-accent, #176F88);
 }
 
 /* Compact Density Support */

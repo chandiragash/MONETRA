@@ -1,8 +1,4 @@
-/* MONETRA SETTINGS MODULE & THEME TOKENS */
-
-:root {
-    --monetra-accent: #176F88;
-}
+/* MONETRA SETTINGS MODULE */
 
 .st-content {
     gap: 14px;

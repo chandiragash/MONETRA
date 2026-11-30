@@ -145,7 +145,7 @@
     height: 26px;
     border-radius: 999px;
     border: 1px solid rgba(221, 245, 242, 0.28);
-    background: linear-gradient(135deg, #101827 0%, #176F88 100%);
+    background: linear-gradient(135deg, #101827 0%, var(--monetra-accent, #176F88) 100%);
     color: #DDF5F2;
     display: inline-flex;
     align-items: center;
@@ -284,12 +284,16 @@
 }
 
 .dash-nav-item.active {
-    background: linear-gradient(135deg, var(--monetra-accent, #176F88) 0%, #1C88A6 100%);
+    background: linear-gradient(
+        135deg,
+        var(--monetra-accent, #176F88) 0%,
+        color-mix(in srgb, var(--monetra-accent, #176F88) 82%, #ffffff) 100%
+    );
     border-color: rgba(221, 245, 242, 0.2);
     color: #FFFFFF;
     font-weight: 600;
     box-shadow:
-        0 8px 18px rgba(23, 111, 136, 0.32),
+        0 8px 18px color-mix(in srgb, var(--monetra-accent, #176F88) 38%, transparent),
         inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
@@ -371,7 +375,11 @@
     width: 34px;
     height: 34px;
     border-radius: 10px;
-    background: linear-gradient(135deg, #176F88 0%, #1F8AA8 100%);
+    background: linear-gradient(
+        135deg,
+        var(--monetra-accent, #176F88) 0%,
+        color-mix(in srgb, var(--monetra-accent, #176F88) 82%, #ffffff) 100%
+    );
     color: #FFFFFF;
     font-size: 13px;
     font-weight: 700;
