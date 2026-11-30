@@ -908,24 +908,30 @@ export default function Reports() {
                                     ))}
                                 </select>
 
-                                <input
-                                    type="date"
-                                    className="cal-filter-select"
-                                    value={dateFrom}
-                                    onChange={(e) => {
-                                        setDateFrom(e.target.value);
-                                        setPage(1);
-                                    }}
-                                />
-                                <input
-                                    type="date"
-                                    className="cal-filter-select"
-                                    value={dateTo}
-                                    onChange={(e) => {
-                                        setDateTo(e.target.value);
-                                        setPage(1);
-                                    }}
-                                />
+                                <label className="sp-date-filter">
+                                    <span>From Date</span>
+                                    <input
+                                        type="date"
+                                        value={dateFrom}
+                                        onChange={(e) => {
+                                            setDateFrom(e.target.value);
+                                            setPage(1);
+                                        }}
+                                        aria-label="Report date from"
+                                    />
+                                </label>
+                                <label className="sp-date-filter">
+                                    <span>To Date</span>
+                                    <input
+                                        type="date"
+                                        value={dateTo}
+                                        onChange={(e) => {
+                                            setDateTo(e.target.value);
+                                            setPage(1);
+                                        }}
+                                        aria-label="Report date to"
+                                    />
+                                </label>
                                 <input
                                     type="number"
                                     className="cal-filter-select"

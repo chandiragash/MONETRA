@@ -698,7 +698,7 @@ export default function Lendly() {
                                 </select>
 
                                 <label className="sp-date-filter">
-                                    <span>From</span>
+                                    <span>From Date</span>
                                     <input
                                         type="date"
                                         value={dateFrom}
@@ -710,7 +710,7 @@ export default function Lendly() {
                                     />
                                 </label>
                                 <label className="sp-date-filter">
-                                    <span>To</span>
+                                    <span>To Date</span>
                                     <input
                                         type="date"
                                         value={dateTo}

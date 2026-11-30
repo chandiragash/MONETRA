@@ -6,11 +6,29 @@
 
 .in-date-bar {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 10px;
     font-size: 12px;
     color: #64748B;
+}
+
+.in-date-bar small {
+    align-self: center;
+}
+
+.in-date-filter {
+    flex: 0 1 165px;
+}
+
+@media (max-width: 640px) {
+    .in-date-bar small {
+        width: 100%;
+    }
+
+    .in-date-filter {
+        flex: 1 1 140px;
+    }
 }
 
 .in-date-bar input {
@@ -21,10 +39,6 @@
     font-size: 12px;
     background: #FFFFFF;
     color: #111827;
-}
-
-.in-green-light {
-    color: #5EEAD4;
 }
 
 .in-bar-green {

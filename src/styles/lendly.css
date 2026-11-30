@@ -4,13 +4,6 @@
     gap: 14px;
 }
 
-.ln-filters-grid {
-    display: grid;
-    grid-template-columns: 1.5fr repeat(4, minmax(0, 1fr));
-    gap: 8px;
-    margin-bottom: 14px;
-}
-
 .ln-status-pill {
     display: inline-block;
     font-size: 10px;
@@ -53,10 +46,6 @@
     background: #DC5252;
     margin-left: 6px;
     vertical-align: middle;
-}
-
-.ln-detail-modal {
-    max-width: 540px;
 }
 
 .ln-person-kpis {
@@ -137,15 +126,8 @@
     white-space: nowrap;
 }
 
-@media (max-width: 960px) {
-    .ln-filters-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
 @media (max-width: 640px) {
-    .ln-filters-grid,
     .ln-person-kpis {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 }

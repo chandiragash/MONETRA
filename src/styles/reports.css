@@ -76,8 +76,9 @@
 
 .rp-filters-grid {
     display: grid;
-    grid-template-columns: 1.6fr repeat(5, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.6fr) repeat(5, minmax(0, 1fr));
     gap: 8px;
+    align-items: end;
     margin-bottom: 14px;
 }
 
@@ -154,7 +155,7 @@
 
     .rp-filters-grid,
     .rp-custom-filters {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .rp-year-chart {

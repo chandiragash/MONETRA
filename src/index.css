@@ -54,6 +54,14 @@ img {
   height: auto;
 }
 
+.dash-content,
+.dash-content > *,
+.dash-card,
+.dash-side-stack {
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* =========================================================
    GLOBAL APPEARANCE PREFERENCES (THEME, ACCENT, DENSITY, MOTION)
    ========================================================= */
@@ -77,10 +85,24 @@ img {
 [data-theme='dark'] .rp-kpi-card,
 [data-theme='dark'] .rp-card,
 [data-theme='dark'] .dash-popover,
-[data-theme='dark'] .dash-summary-card {
+[data-theme='dark'] .dash-summary-card,
+[data-theme='dark'] .rp-mobile-card,
+[data-theme='dark'] .cal-event-row {
   background: #111827;
   border-color: #1E293B;
   color: #F1F5F9;
+}
+
+[data-theme='dark'] .dash-empty-box,
+[data-theme='dark'] .sv-rule-note,
+[data-theme='dark'] .in-rec-box,
+[data-theme='dark'] .sp-budget-stats > div,
+[data-theme='dark'] .sp-report-item,
+[data-theme='dark'] .ln-person-kpis > div,
+[data-theme='dark'] .sv-detail-kpis > div {
+  background: #0F172A;
+  border-color: #1E293B;
+  color: #94A3B8;
 }
 
 [data-theme='dark'] .dash-topbar h1,
@@ -95,6 +117,19 @@ img {
 [data-theme='dark'] .st-avatar-actions strong,
 [data-theme='dark'] .st-pref-row strong,
 [data-theme='dark'] .dash-table td,
+[data-theme='dark'] .dash-stat-list strong,
+[data-theme='dark'] .dash-upcoming-info strong,
+[data-theme='dark'] .dash-compare-label,
+[data-theme='dark'] .dash-legend-btn,
+[data-theme='dark'] .cal-form label,
+[data-theme='dark'] .cal-detail-body h4,
+[data-theme='dark'] .sp-form label,
+[data-theme='dark'] .sp-rec-form label,
+[data-theme='dark'] .sp-report-item strong,
+[data-theme='dark'] .sp-budget-stats strong,
+[data-theme='dark'] .ln-person-kpis strong,
+[data-theme='dark'] .sv-detail-kpis strong,
+[data-theme='dark'] .rp-custom-filters label,
 [data-theme='dark'] .dash-kpi-card:not(.navy):not(.teal-tint) strong,
 [data-theme='dark'] .sp-kpi-card:not(.navy):not(.teal-tint) strong,
 [data-theme='dark'] .sv-goal-card h3,
@@ -108,12 +143,15 @@ img {
 [data-theme='dark'] .st-notif-info small,
 [data-theme='dark'] .st-pref-row small,
 [data-theme='dark'] .dash-table th,
+[data-theme='dark'] .dash-stat-list > div,
+[data-theme='dark'] .sp-date-filter span,
 [data-theme='dark'] .dash-muted {
   color: #94A3B8;
 }
 
 [data-theme='dark'] .dash-table th,
 [data-theme='dark'] .dash-table td,
+[data-theme='dark'] .dash-stat-list > div,
 [data-theme='dark'] .st-card-head,
 [data-theme='dark'] .st-pref-row,
 [data-theme='dark'] .st-notif-row {
@@ -125,24 +163,37 @@ img {
 [data-theme='dark'] .st-field textarea,
 [data-theme='dark'] .cal-filter-select,
 [data-theme='dark'] .cal-search-box,
+[data-theme='dark'] .cal-form input,
+[data-theme='dark'] .cal-form select,
+[data-theme='dark'] .cal-form textarea,
+[data-theme='dark'] .sp-form input,
+[data-theme='dark'] .sp-form select,
+[data-theme='dark'] .sp-form textarea,
 [data-theme='dark'] .sp-search input,
 [data-theme='dark'] .sp-filter select,
-[data-theme='dark'] .sp-date-filter,
+[data-theme='dark'] .sp-date-filter input,
+[data-theme='dark'] .sp-custom-range input,
+[data-theme='dark'] .rp-custom-filters input,
+[data-theme='dark'] .rp-custom-filters select,
 [data-theme='dark'] .in-date-bar input {
   background: #0F172A;
   border-color: #334155;
   color: #F1F5F9;
 }
 
-[data-theme='dark'] .sp-date-filter input {
+[data-theme='dark'] .cal-search-box input {
   color: #F1F5F9;
 }
 
 [data-theme='dark'] .dash-btn-ghost,
+[data-theme='dark'] .dash-btn-outline,
 [data-theme='dark'] .sp-btn-ghost,
+[data-theme='dark'] .sp-tab:not(.active),
 [data-theme='dark'] .dash-icon-btn,
 [data-theme='dark'] .dash-menu-btn,
 [data-theme='dark'] .dash-avatar-btn,
+[data-theme='dark'] .cal-close-btn,
+[data-theme='dark'] .cal-row-actions button,
 [data-theme='dark'] .st-btn-ghost {
   background: #1E293B;
   border-color: #334155;

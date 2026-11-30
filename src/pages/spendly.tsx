@@ -670,17 +670,24 @@ export default function Spendly() {
 
                                     {trendPeriod === 'custom' && (
                                         <div className="sp-custom-range">
-                                            <input
-                                                type="date"
-                                                value={customStart}
-                                                onChange={(e) => setCustomStart(e.target.value)}
-                                            />
-                                            <span>to</span>
-                                            <input
-                                                type="date"
-                                                value={customEnd}
-                                                onChange={(e) => setCustomEnd(e.target.value)}
-                                            />
+                                            <label className="sp-date-filter">
+                                                <span>From Date</span>
+                                                <input
+                                                    type="date"
+                                                    value={customStart}
+                                                    onChange={(e) => setCustomStart(e.target.value)}
+                                                    aria-label="Custom trend start date"
+                                                />
+                                            </label>
+                                            <label className="sp-date-filter">
+                                                <span>To Date</span>
+                                                <input
+                                                    type="date"
+                                                    value={customEnd}
+                                                    onChange={(e) => setCustomEnd(e.target.value)}
+                                                    aria-label="Custom trend end date"
+                                                />
+                                            </label>
                                         </div>
                                     )}
 
@@ -912,26 +919,30 @@ export default function Spendly() {
                                     ))}
                                 </select>
 
-                                <input
-                                    type="date"
-                                    className="cal-filter-select"
-                                    value={dateFrom}
-                                    onChange={(e) => {
-                                        setDateFrom(e.target.value);
-                                        setPage(1);
-                                    }}
-                                    aria-label="From date"
-                                />
-                                <input
-                                    type="date"
-                                    className="cal-filter-select"
-                                    value={dateTo}
-                                    onChange={(e) => {
-                                        setDateTo(e.target.value);
-                                        setPage(1);
-                                    }}
-                                    aria-label="To date"
-                                />
+                                <label className="sp-date-filter">
+                                    <span>From Date</span>
+                                    <input
+                                        type="date"
+                                        value={dateFrom}
+                                        onChange={(e) => {
+                                            setDateFrom(e.target.value);
+                                            setPage(1);
+                                        }}
+                                        aria-label="From date"
+                                    />
+                                </label>
+                                <label className="sp-date-filter">
+                                    <span>To Date</span>
+                                    <input
+                                        type="date"
+                                        value={dateTo}
+                                        onChange={(e) => {
+                                            setDateTo(e.target.value);
+                                            setPage(1);
+                                        }}
+                                        aria-label="To date"
+                                    />
+                                </label>
                                 <input
                                     type="number"
                                     className="cal-filter-select"

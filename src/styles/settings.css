@@ -6,7 +6,7 @@
 
 .st-layout {
     display: grid;
-    grid-template-columns: 270px 1fr;
+    grid-template-columns: minmax(0, 270px) minmax(0, 1fr);
     gap: 14px;
     align-items: start;
 }
@@ -326,7 +326,7 @@
 /* RESPONSIVE */
 @media (max-width: 960px) {
     .st-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .st-layout .st-detail-pane {

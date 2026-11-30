@@ -1,25 +1,5 @@
 /* MONETRA FINANCIAL CALENDAR */
 
-.cal-setup-banner {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    background: #FFFBEB;
-    border: 1px solid #FDE68A;
-    color: #92400E;
-    padding: 12px 16px;
-    border-radius: 10px;
-    font-size: 12px;
-    line-height: 1.5;
-}
-
-.cal-setup-banner code {
-    background: rgba(146, 64, 14, 0.1);
-    padding: 2px 6px;
-    border-radius: 4px;
-    font-size: 11px;
-}
-
 .cal-toolbar {
     display: flex;
     align-items: center;
@@ -128,53 +108,10 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* FILTER BAR */
-.cal-filter-bar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-
-.cal-search-box {
-    flex: 1;
-    min-width: 220px;
-    height: 38px;
-    background: #FFFFFF;
-    border: 1px solid #DCE4EE;
-    border-radius: 9px;
-    padding: 0 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: #64748B;
-}
-
-.cal-search-box input {
-    border: none;
-    outline: none;
-    width: 100%;
-    font-size: 12px;
-    color: #111827;
-    background: transparent;
-}
-
-.cal-filter-select {
-    height: 38px;
-    padding: 0 12px;
-    border: 1px solid #DCE4EE;
-    border-radius: 9px;
-    background: #FFFFFF;
-    color: #111827;
-    font-size: 12px;
-    font-weight: 500;
-    outline: none;
-}
-
 /* WORKSPACE */
 .cal-workspace {
     display: grid;
-    grid-template-columns: 1.75fr 1fr;
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
     gap: 14px;
     align-items: start;
 }
@@ -352,38 +289,6 @@
     color: #111827;
 }
 
-.cal-panel-divider {
-    height: 1px;
-    background: #DCE4EE;
-    margin: 14px 0;
-}
-
-.cal-panel-subhead {
-    margin: 0 0 10px;
-    font-size: 12px;
-    font-weight: 600;
-    color: #111827;
-}
-
-.cal-event-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.cal-event-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px;
-    border: 1px solid #E2E8F0;
-    border-radius: 10px;
-    background: #FFFFFF;
-}
-
 .cal-event-icon {
     width: 32px;
     height: 32px;
@@ -403,189 +308,6 @@
     align-items: center;
 }
 
-.cal-event-info {
-    flex: 1;
-    min-width: 0;
-    cursor: pointer;
-}
-
-.cal-event-info strong {
-    display: block;
-    font-size: 12px;
-    font-weight: 600;
-    color: #111827;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.cal-event-info strong.done {
-    text-decoration: line-through;
-    color: #64748B;
-}
-
-.cal-event-info small {
-    display: block;
-    font-size: 11px;
-    color: #64748B;
-}
-
-.cal-event-amt {
-    font-size: 12px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.cal-row-actions {
-    display: inline-flex;
-    gap: 4px;
-}
-
-.cal-row-actions button {
-    width: 26px;
-    height: 26px;
-    border: 1px solid #DCE4EE;
-    background: #F4F7FB;
-    color: #475569;
-    border-radius: 6px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-}
-
-.cal-row-actions button:hover {
-    border-color: #176F88;
-    color: #111827;
-}
-
-/* MODALS */
-.cal-modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(16, 24, 39, 0.55);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    z-index: 60;
-}
-
-.cal-modal {
-    width: 100%;
-    max-width: 460px;
-    background: #FFFFFF;
-    border-radius: 14px;
-    padding: 20px;
-    box-shadow: 0 20px 44px rgba(16, 24, 39, 0.22);
-}
-
-.cal-close-btn {
-    width: 30px;
-    height: 30px;
-    border: none;
-    background: #F4F7FB;
-    color: #111827;
-    border-radius: 8px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-}
-
-.cal-form {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.cal-form label {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    font-size: 12px;
-    font-weight: 600;
-    color: #111827;
-}
-
-.cal-form input,
-.cal-form select,
-.cal-form textarea {
-    padding: 9px 11px;
-    border: 1px solid #DCE4EE;
-    border-radius: 8px;
-    font-size: 12px;
-    color: #111827;
-    background: #FFFFFF;
-    outline: none;
-    font-family: inherit;
-}
-
-.cal-form input:focus,
-.cal-form select:focus,
-.cal-form textarea:focus {
-    border-color: #176F88;
-}
-
-.cal-form-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-}
-
-.cal-form-error {
-    background: #FEF2F2;
-    border: 1px solid #FECACA;
-    color: #DC5252;
-    padding: 8px 10px;
-    border-radius: 8px;
-    font-size: 12px;
-}
-
-.cal-modal-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 8px;
-}
-
-.cal-detail-body {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.cal-detail-badge {
-    align-self: flex-start;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 600;
-}
-
-.cal-detail-body h4 {
-    margin: 4px 0 0;
-    font-size: 16px;
-    color: #111827;
-}
-
-.cal-detail-date,
-.cal-detail-amount,
-.cal-detail-desc {
-    margin: 0;
-    font-size: 12px;
-    color: #475569;
-}
-
-.cal-detail-source {
-    font-size: 11px;
-    color: #64748B;
-}
-
 /* RESPONSIVE */
 @media (max-width: 1180px) {
     .cal-summary-grid {
@@ -593,7 +315,7 @@
     }
 
     .cal-workspace {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 
@@ -603,7 +325,7 @@
     }
 
     .cal-week-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .cal-day-cell {
@@ -611,6 +333,6 @@
     }
 
     .cal-form-row {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 }

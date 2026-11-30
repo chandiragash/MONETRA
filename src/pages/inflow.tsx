@@ -521,17 +521,24 @@ export default function Inflow() {
                         <>
                             <div className="in-date-bar">
                                 <small>Filter Overview Period:</small>
-                                <input
-                                    type="date"
-                                    value={overviewFrom}
-                                    onChange={(e) => setOverviewFrom(e.target.value)}
-                                />
-                                <span>to</span>
-                                <input
-                                    type="date"
-                                    value={overviewTo}
-                                    onChange={(e) => setOverviewTo(e.target.value)}
-                                />
+                                <label className="sp-date-filter in-date-filter">
+                                    <span>From Date</span>
+                                    <input
+                                        type="date"
+                                        value={overviewFrom}
+                                        onChange={(e) => setOverviewFrom(e.target.value)}
+                                        aria-label="Overview period from date"
+                                    />
+                                </label>
+                                <label className="sp-date-filter in-date-filter">
+                                    <span>To Date</span>
+                                    <input
+                                        type="date"
+                                        value={overviewTo}
+                                        onChange={(e) => setOverviewTo(e.target.value)}
+                                        aria-label="Overview period to date"
+                                    />
+                                </label>
                                 {(overviewFrom || overviewTo) && (
                                     <button
                                         type="button"
@@ -838,24 +845,30 @@ export default function Inflow() {
                                         </option>
                                     ))}
                                 </select>
-                                <input
-                                    type="date"
-                                    className="cal-filter-select"
-                                    value={dateFrom}
-                                    onChange={(e) => {
-                                        setDateFrom(e.target.value);
-                                        setPage(1);
-                                    }}
-                                />
-                                <input
-                                    type="date"
-                                    className="cal-filter-select"
-                                    value={dateTo}
-                                    onChange={(e) => {
-                                        setDateTo(e.target.value);
-                                        setPage(1);
-                                    }}
-                                />
+                                <label className="sp-date-filter">
+                                    <span>From Date</span>
+                                    <input
+                                        type="date"
+                                        value={dateFrom}
+                                        onChange={(e) => {
+                                            setDateFrom(e.target.value);
+                                            setPage(1);
+                                        }}
+                                        aria-label="Income date from"
+                                    />
+                                </label>
+                                <label className="sp-date-filter">
+                                    <span>To Date</span>
+                                    <input
+                                        type="date"
+                                        value={dateTo}
+                                        onChange={(e) => {
+                                            setDateTo(e.target.value);
+                                            setPage(1);
+                                        }}
+                                        aria-label="Income date to"
+                                    />
+                                </label>
                             </div>
 
                             {pagedIncomes.length === 0 ? (

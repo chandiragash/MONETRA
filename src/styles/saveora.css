@@ -154,15 +154,6 @@
     margin-top: 4px;
 }
 
-.sv-rule-note {
-    background: #F4F7FB;
-    border: 1px solid #DCE4EE;
-    border-radius: 8px;
-    padding: 10px 12px;
-    font-size: 11px;
-    color: #475569;
-}
-
 .sv-details-stack {
     display: flex;
     flex-direction: column;
@@ -211,6 +202,6 @@
 @media (max-width: 720px) {
     .sv-goals-grid,
     .sv-detail-kpis {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 }

@@ -1174,24 +1174,30 @@ export default function Saveora() {
                                             <option value="contribution">Contribution</option>
                                             <option value="withdrawal">Withdrawal</option>
                                         </select>
-                                        <input
-                                            type="date"
-                                            className="cal-filter-select"
-                                            value={historyFrom}
-                                            onChange={(e) => {
-                                                setHistoryFrom(e.target.value);
-                                                setHistoryPage(1);
-                                            }}
-                                        />
-                                        <input
-                                            type="date"
-                                            className="cal-filter-select"
-                                            value={historyTo}
-                                            onChange={(e) => {
-                                                setHistoryTo(e.target.value);
-                                                setHistoryPage(1);
-                                            }}
-                                        />
+                                        <label className="sp-date-filter">
+                                            <span>From Date</span>
+                                            <input
+                                                type="date"
+                                                value={historyFrom}
+                                                onChange={(e) => {
+                                                    setHistoryFrom(e.target.value);
+                                                    setHistoryPage(1);
+                                                }}
+                                                aria-label="Savings history from date"
+                                            />
+                                        </label>
+                                        <label className="sp-date-filter">
+                                            <span>To Date</span>
+                                            <input
+                                                type="date"
+                                                value={historyTo}
+                                                onChange={(e) => {
+                                                    setHistoryTo(e.target.value);
+                                                    setHistoryPage(1);
+                                                }}
+                                                aria-label="Savings history to date"
+                                            />
+                                        </label>
                                     </div>
 
                                     {pagedHistory.length === 0 ? (
@@ -1381,17 +1387,24 @@ export default function Saveora() {
 
                                         {analyticsPeriod === 'custom' && (
                                             <div className="sp-custom-range">
-                                                <input
-                                                    type="date"
-                                                    value={customStart}
-                                                    onChange={(e) => setCustomStart(e.target.value)}
-                                                />
-                                                <span>to</span>
-                                                <input
-                                                    type="date"
-                                                    value={customEnd}
-                                                    onChange={(e) => setCustomEnd(e.target.value)}
-                                                />
+                                                <label className="sp-date-filter">
+                                                    <span>From Date</span>
+                                                    <input
+                                                        type="date"
+                                                        value={customStart}
+                                                        onChange={(e) => setCustomStart(e.target.value)}
+                                                        aria-label="Analytics custom start date"
+                                                    />
+                                                </label>
+                                                <label className="sp-date-filter">
+                                                    <span>To Date</span>
+                                                    <input
+                                                        type="date"
+                                                        value={customEnd}
+                                                        onChange={(e) => setCustomEnd(e.target.value)}
+                                                        aria-label="Analytics custom end date"
+                                                    />
+                                                </label>
                                             </div>
                                         )}
 
