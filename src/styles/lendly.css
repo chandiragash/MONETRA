@@ -1,0 +1,151 @@
+/* MONETRA LENDLY MODULE */
+
+.ln-content {
+    gap: 14px;
+}
+
+.ln-filters-grid {
+    display: grid;
+    grid-template-columns: 1.5fr repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.ln-status-pill {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.ln-status-pill.active {
+    background: #E6F7FA;
+    color: #176F88;
+}
+
+.ln-status-pill.partially_paid {
+    background: #FFFBEB;
+    color: #D97706;
+}
+
+.ln-status-pill.fully_paid {
+    background: #DCFCE7;
+    color: #059669;
+}
+
+.ln-status-pill.overdue {
+    background: #FEE2E2;
+    color: #DC5252;
+}
+
+.ln-status-pill.cancelled {
+    background: #E2E8F0;
+    color: #475569;
+}
+
+.ln-overdue-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #DC5252;
+    margin-left: 6px;
+    vertical-align: middle;
+}
+
+.ln-detail-modal {
+    max-width: 540px;
+}
+
+.ln-person-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.ln-person-kpis > div {
+    background: #F4F7FB;
+    border: 1px solid #DCE4EE;
+    border-radius: 8px;
+    padding: 10px;
+}
+
+.ln-person-kpis span {
+    display: block;
+    font-size: 11px;
+    color: #64748B;
+}
+
+.ln-person-kpis strong {
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.ln-trend-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.ln-trend-row {
+    display: grid;
+    grid-template-columns: 44px 1fr;
+    gap: 10px;
+    align-items: center;
+}
+
+.ln-trend-month {
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748B;
+}
+
+.ln-trend-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.ln-bar-pair {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.ln-bar {
+    height: 8px;
+    border-radius: 999px;
+    min-width: 4px;
+}
+
+.ln-bar.lent {
+    background: #176F88;
+}
+
+.ln-bar.repaid {
+    background: #059669;
+}
+
+.ln-bar-pair small {
+    font-size: 10px;
+    color: #64748B;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+@media (max-width: 960px) {
+    .ln-filters-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .ln-filters-grid,
+    .ln-person-kpis {
+        grid-template-columns: 1fr;
+    }
+}

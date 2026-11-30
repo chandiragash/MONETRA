@@ -1,0 +1,192 @@
+/* MONETRA HISTORY & REPORTS MODULE */
+
+.rp-content {
+    gap: 14px;
+}
+
+.rp-dual-chart {
+    height: 180px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(34px, 1fr));
+    gap: 10px;
+    align-items: end;
+    padding-top: 10px;
+}
+
+.rp-dual-col {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.rp-dual-bars {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 4px;
+}
+
+.rp-bar {
+    width: 12px;
+    border-radius: 5px 5px 0 0;
+    transition: height 0.25s ease;
+}
+
+.rp-bar.inc {
+    background: #059669;
+}
+
+.rp-bar.exp {
+    background: #DC5252;
+}
+
+.rp-dual-col small,
+.rp-year-col small {
+    font-size: 10px;
+    color: #64748B;
+}
+
+.rp-year-chart {
+    height: 190px;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 8px;
+    align-items: end;
+    padding-top: 10px;
+}
+
+.rp-year-col {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+}
+
+.rp-year-bars {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+}
+
+.rp-filters-grid {
+    display: grid;
+    grid-template-columns: 1.6fr repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.rp-custom-filters {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.rp-custom-filters label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #111827;
+}
+
+.rp-custom-filters input,
+.rp-custom-filters select {
+    padding: 8px 10px;
+    border: 1px solid #DCE4EE;
+    border-radius: 8px;
+    font-size: 12px;
+    background: #FFFFFF;
+    color: #111827;
+}
+
+.rp-mobile-cards {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.rp-mobile-card {
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 12px;
+    background: #FFFFFF;
+}
+
+.rp-mobile-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.rp-mobile-card small {
+    font-size: 11px;
+    color: #64748B;
+}
+
+.rp-print-header {
+    display: none;
+}
+
+@media (max-width: 1180px) {
+    .rp-filters-grid,
+    .rp-custom-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 720px) {
+    .rp-desktop-table {
+        display: none;
+    }
+
+    .rp-mobile-cards {
+        display: flex;
+    }
+
+    .rp-filters-grid,
+    .rp-custom-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .rp-year-chart {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        height: auto;
+    }
+
+    .rp-year-bars {
+        height: 90px;
+    }
+}
+
+@media print {
+    .dash-sidebar,
+    .dash-topbar,
+    .rp-no-print {
+        display: none !important;
+    }
+
+    .dash-main,
+    .dash-content {
+        padding: 0 !important;
+        background: #FFFFFF !important;
+    }
+
+    .rp-print-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 14px 0;
+        border-bottom: 2px solid #101827;
+        margin-bottom: 16px;
+        font-size: 12px;
+    }
+}

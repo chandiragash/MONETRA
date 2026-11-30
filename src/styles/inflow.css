@@ -1,0 +1,43 @@
+/* MONETRA INFLOW MODULE */
+
+.in-content {
+    gap: 14px;
+}
+
+.in-date-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 12px;
+    color: #64748B;
+}
+
+.in-date-bar input {
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid #DCE4EE;
+    border-radius: 7px;
+    font-size: 12px;
+    background: #FFFFFF;
+    color: #111827;
+}
+
+.in-green-light {
+    color: #5EEAD4;
+}
+
+.in-bar-green {
+    background: #059669 !important;
+}
+
+.in-bar-green:hover {
+    background: #047857 !important;
+}
+
+.in-rec-box {
+    background: #F4F7FB;
+    border: 1px solid #DCE4EE;
+    border-radius: 9px;
+    padding: 12px;
+}
