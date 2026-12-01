@@ -27,11 +27,12 @@
    PREMIUM FLOATING GLASSMORPHISM SIDEBAR (245px / 76px)
    ========================================================= */
 .dash-sidebar {
-    position: sticky;
+    position: fixed;
+    left: 12px;
     top: 12px;
     width: 245px;
     height: calc(100vh - 24px);
-    margin: 12px 0 12px 12px;
+    margin: 0;
     flex-shrink: 0;
     border-radius: 18px;
     background: linear-gradient(
@@ -523,6 +524,7 @@
 
 @media (prefers-reduced-motion: reduce) {
     .dash-sidebar,
+    .dash-main,
     .dash-nav-item,
     .dash-nav-icon,
     .dash-sidebar-collapse-btn,
@@ -538,6 +540,10 @@
     }
 }
 
+.dash-sidebar.collapsed .dash-nav {
+    overflow: visible;
+}
+
 
 /* =========================================================
    HEADER (64px desktop / 58px mobile)
@@ -545,9 +551,18 @@
 .dash-main {
     flex: 1;
     min-width: 0;
-    overflow-x: hidden;
+    overflow-x: clip;
     display: flex;
     flex-direction: column;
+    transition: margin-left 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dash-sidebar + .dash-main {
+    margin-left: 257px;
+}
+
+.dash-sidebar.collapsed + .dash-main {
+    margin-left: 88px;
 }
 
 .dash-topbar {
@@ -1948,6 +1963,11 @@
     .dash-sidebar.collapsed {
         width: 256px;
         padding: 16px 12px 14px;
+    }
+
+    .dash-sidebar + .dash-main,
+    .dash-sidebar.collapsed + .dash-main {
+        margin-left: 0;
     }
 
     .dash-sidebar.mobile-open {
