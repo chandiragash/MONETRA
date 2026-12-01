@@ -4,6 +4,7 @@ import {
     confirmRecurringIncomeReceipt,
     createIncomeCategory,
     createRecurringIncome,
+    deleteIncomeCategory,
     deleteRecurringIncome,
     getInflowMethodLabel,
     INFLOW_PAYMENT_METHODS,
@@ -47,6 +48,8 @@ export default function InflowSources({
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editName, setEditName] = useState('');
     const [viewingSource, setViewingSource] = useState<string | null>(null);
+    const [deletingSource, setDeletingSource] = useState<IncomeCategoryRow | null>(null);
+    const [deletingLoading, setDeletingLoading] = useState(false);
 
     // Recurring state
     const [recTitle, setRecTitle] = useState('');
@@ -108,6 +111,39 @@ export default function InflowSources({
         onRefresh(
             `Source "${cat.name}" ${cat.is_disabled ? 'enabled' : 'disabled'}.`
         );
+    };
+
+    const handleConfirmDeleteSource = async () => {
+        if (!deletingSource) return;
+        setSourceError('');
+        if (tablesMissing) {
+            setSourceError('Run the Inflow database migration first.');
+            setDeletingSource(null);
+            return;
+        }
+        if (categories.length <= 1) {
+            setSourceError('Keep at least one income source, or add another before deleting this.');
+            setDeletingSource(null);
+            return;
+        }
+        setDeletingLoading(true);
+        const target = deletingSource;
+        const { error } = await deleteIncomeCategory(userId, target.id);
+        setDeletingLoading(false);
+        if (error) {
+            setSourceError(error);
+            setDeletingSource(null);
+            return;
+        }
+        if (viewingSource === target.name) {
+            setViewingSource(null);
+        }
+        if (recCategory === target.name) {
+            const fallback = categories.find((c) => c.id !== target.id && !c.is_disabled);
+            setRecCategory(fallback?.name ?? '');
+        }
+        setDeletingSource(null);
+        onRefresh(`Income source "${target.name}" deleted.`);
     };
 
     const handleCreateRecurring = async (e: FormEvent) => {
@@ -247,8 +283,20 @@ export default function InflowSources({
                                                 type="button"
                                                 onClick={() => handleToggleSource(cat)}
                                                 title={cat.is_disabled ? 'Enable' : 'Disable'}
+                                                aria-label={cat.is_disabled ? `Enable ${cat.name}` : `Disable ${cat.name}`}
                                             >
                                                 <Power size={13} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSourceError('');
+                                                    setDeletingSource(cat);
+                                                }}
+                                                title="Delete source"
+                                                aria-label={`Delete ${cat.name}`}
+                                            >
+                                                <Trash2 size={13} />
                                             </button>
                                         </div>
                                     </>
@@ -293,6 +341,48 @@ export default function InflowSources({
                                     ))}
                                 </ul>
                             )}
+                        </div>
+                    </div>
+                )}
+
+                {deletingSource && (
+                    <div className="cal-modal-backdrop" role="dialog" aria-modal="true">
+                        <div className="cal-modal">
+                            <div className="dash-card-head">
+                                <h3>Delete Income Source</h3>
+                                <button
+                                    type="button"
+                                    className="cal-close-btn"
+                                    onClick={() => setDeletingSource(null)}
+                                    disabled={deletingLoading}
+                                >
+                                    <X size={16} />
+                                </button>
+                            </div>
+                            <p className="sp-modal-text">
+                                Delete income source <strong>{deletingSource.name}</strong>?
+                                {incomes.some((i) => i.category === deletingSource.name) &&
+                                    ' Existing historical income records using this source will be preserved.'}
+                            </p>
+                            <div className="cal-modal-actions">
+                                <button
+                                    type="button"
+                                    className="dash-btn-outline"
+                                    onClick={() => setDeletingSource(null)}
+                                    disabled={deletingLoading}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    className="dash-btn-primary"
+                                    onClick={handleConfirmDeleteSource}
+                                    disabled={deletingLoading}
+                                >
+                                    <Trash2 size={14} />
+                                    <span>{deletingLoading ? 'Deleting...' : 'Delete Source'}</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 )}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'monetra-shell-v3';
+const CACHE_NAME = 'monetra-shell-v4';
 const SHELL_URLS = [
   '/',
   '/index.html',

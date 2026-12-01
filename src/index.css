@@ -145,8 +145,13 @@ img {
 [data-theme='dark'] .dash-table th,
 [data-theme='dark'] .dash-stat-list > div,
 [data-theme='dark'] .sp-date-filter span,
+[data-theme='dark'] .sp-modal-text,
 [data-theme='dark'] .dash-muted {
   color: #94A3B8;
+}
+
+[data-theme='dark'] .sp-modal-text strong {
+  color: #F1F5F9;
 }
 
 [data-theme='dark'] .dash-table th,

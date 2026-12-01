@@ -398,6 +398,24 @@ export async function updateIncomeCategory(
     return { error: null };
 }
 
+export async function deleteIncomeCategory(
+    userId: string,
+    categoryId: string
+): Promise<{ error: string | null }> {
+    if (categoryId.startsWith('default-')) {
+        return { error: 'Run the Inflow database migration first.' };
+    }
+
+    const { error } = await supabase
+        .from('income_categories')
+        .delete()
+        .eq('id', categoryId)
+        .eq('user_id', userId);
+
+    if (error) return { error: error.message };
+    return { error: null };
+}
+
 export async function createRecurringIncome(
     userId: string,
     input: {
