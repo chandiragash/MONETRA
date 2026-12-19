@@ -64,11 +64,23 @@ export interface SavingsGoalRecord {
     status?: string;
 }
 
+export interface CustodyHoldingRecord {
+    id: string;
+    user_id: string;
+    person_id: string;
+    original_amount: number;
+    returned_amount: number;
+    cash_held: number;
+    bank_held: number;
+    status?: string;
+}
+
 export interface DashboardDataset {
     accounts: AccountRecord[];
     transactions: TransactionRecord[];
     lendings: LendingRecord[];
     savingsGoals: SavingsGoalRecord[];
+    custodyHoldings?: CustodyHoldingRecord[];
 }
 
 export interface TrendBucket {
@@ -104,6 +116,10 @@ export interface FinancialSummary {
     bankBalance: number;
     totalMoney: number;
     reservedSavings: number;
+    custodyCashHeld: number;
+    custodyBankHeld: number;
+    totalCustodyLiability: number;
+    custodyHoldingsCount: number;
     availableToSpend: number;
     todaysExpense: number;
     monthlyExpense: number;
@@ -226,7 +242,29 @@ export function computeFinancialSummary(dataset: DashboardDataset): FinancialSum
         0,
         dataset.savingsGoals.length > 0 ? reservedSavingsFromGoals : netAllocations
     );
-    const availableToSpend = Math.max(0, totalMoney - reservedSavings);
+
+    // 2b. Custody Liability (money held for others — separate from personal money, income, and savings)
+    const activeCustodyHoldings = (dataset.custodyHoldings ?? []).filter(
+        (c) =>
+            c.status !== 'reversed' &&
+            c.status !== 'fully_returned' &&
+            Number(c.cash_held || 0) + Number(c.bank_held || 0) > 0
+    );
+    const custodyCashHeld = activeCustodyHoldings.reduce(
+        (sum, c) => sum + Number(c.cash_held || 0),
+        0
+    );
+    const custodyBankHeld = activeCustodyHoldings.reduce(
+        (sum, c) => sum + Number(c.bank_held || 0),
+        0
+    );
+    const totalCustodyLiability = custodyCashHeld + custodyBankHeld;
+    const custodyHoldingsCount = activeCustodyHoldings.length;
+
+    const availableToSpend = Math.max(
+        0,
+        totalMoney - reservedSavings - totalCustodyLiability
+    );
 
     // 3. Expenses & Earned Income (excluding borrowed money & lending repayments)
     let todaysExpense = 0;
@@ -467,6 +505,10 @@ export function computeFinancialSummary(dataset: DashboardDataset): FinancialSum
         bankBalance,
         totalMoney,
         reservedSavings,
+        custodyCashHeld,
+        custodyBankHeld,
+        totalCustodyLiability,
+        custodyHoldingsCount,
         availableToSpend,
         todaysExpense,
         monthlyExpense,

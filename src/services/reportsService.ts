@@ -6,6 +6,7 @@ import {
     type LendingRepaymentRow,
 } from './lendlyService';
 import type { SavingsTransactionRow } from './saveoraService';
+import type { CustodyPersonRow, CustodyTransactionRow } from './custodyService';
 import type { TransactionRecord } from '../utils/financialCalculations';
 
 export type SourceModule =
@@ -14,6 +15,7 @@ export type SourceModule =
     | 'Lendly'
     | 'Borrowing'
     | 'Saveora'
+    | 'Custody'
     | 'Account Converter';
 
 export type UnifiedTxType =
@@ -25,6 +27,11 @@ export type UnifiedTxType =
     | 'Borrowing Repayment'
     | 'Savings Contribution'
     | 'Savings Withdrawal'
+    | 'Custody Received'
+    | 'Custody Returned'
+    | 'Custody Transfer'
+    | 'Custody Reversal'
+    | 'Custody Adjustment'
     | 'Internal Transfer'
     | 'Other Receipts';
 
@@ -57,6 +64,8 @@ export interface ReportsRawData {
     lendingRecords: LendingRecordRow[];
     lendingRepayments: LendingRepaymentRow[];
     savingsTransactions: SavingsTransactionRow[];
+    custodyPeople: CustodyPersonRow[];
+    custodyTransactions: CustodyTransactionRow[];
 }
 
 function isMissingRelation(error: { code?: string; message?: string } | null): boolean {
@@ -74,7 +83,7 @@ export async function fetchReportsRawData(userId: string): Promise<{
     data: ReportsRawData;
     error: string | null;
 }> {
-    const [txRes, lendRes, repRes, savRes] = await Promise.all([
+    const [txRes, lendRes, repRes, savRes, cpRes, ctRes] = await Promise.all([
         supabase
             .from('transactions')
             .select('*')
@@ -95,6 +104,15 @@ export async function fetchReportsRawData(userId: string): Promise<{
             .select('*')
             .eq('user_id', userId)
             .order('transaction_date', { ascending: false }),
+        supabase
+            .from('custody_people')
+            .select('*')
+            .eq('user_id', userId),
+        supabase
+            .from('custody_transactions')
+            .select('*')
+            .eq('user_id', userId)
+            .order('transaction_date', { ascending: false }),
     ]);
 
     const firstErr =
@@ -102,6 +120,8 @@ export async function fetchReportsRawData(userId: string): Promise<{
         (!isMissingRelation(lendRes.error) ? lendRes.error?.message : null) ||
         (!isMissingRelation(repRes.error) ? repRes.error?.message : null) ||
         (!isMissingRelation(savRes.error) ? savRes.error?.message : null) ||
+        (!isMissingRelation(cpRes.error) ? cpRes.error?.message : null) ||
+        (!isMissingRelation(ctRes.error) ? ctRes.error?.message : null) ||
         null;
 
     return {
@@ -118,6 +138,12 @@ export async function fetchReportsRawData(userId: string): Promise<{
             savingsTransactions: isMissingRelation(savRes.error)
                 ? []
                 : ((savRes.data as SavingsTransactionRow[]) ?? []),
+            custodyPeople: isMissingRelation(cpRes.error)
+                ? []
+                : ((cpRes.data as CustodyPersonRow[]) ?? []),
+            custodyTransactions: isMissingRelation(ctRes.error)
+                ? []
+                : ((ctRes.data as CustodyTransactionRow[]) ?? []),
         },
         error: firstErr,
     };
@@ -264,6 +290,70 @@ export function buildUnifiedTransactions(
                 openRoute: '/lendly',
             });
         }
+    }
+
+    // Add Custody transactions separately from earned income & ordinary expenses
+    const custodyPeopleMap = new Map<string, string>(
+        (raw.custodyPeople ?? []).map((p) => [p.id, p.name])
+    );
+
+    for (const ctx of raw.custodyTransactions ?? []) {
+        const personName = ctx.person_id
+            ? custodyPeopleMap.get(ctx.person_id) ?? null
+            : null;
+        let transactionType: UnifiedTxType;
+        let title: string;
+        switch (ctx.transaction_type) {
+            case 'money_received':
+                transactionType = 'Custody Received';
+                title = personName ? `Custody from ${personName}` : 'Custody Money Received';
+                break;
+            case 'money_returned':
+                transactionType = 'Custody Returned';
+                title = personName ? `Returned Custody to ${personName}` : 'Custody Money Returned';
+                break;
+            case 'cash_to_bank':
+                transactionType = 'Custody Transfer';
+                title = 'Custody Transfer: Cash → Bank';
+                break;
+            case 'bank_to_cash':
+                transactionType = 'Custody Transfer';
+                title = 'Custody Transfer: Bank → Cash';
+                break;
+            case 'reversal':
+                transactionType = 'Custody Reversal';
+                title = personName ? `Custody Reversal (${personName})` : 'Custody Reversal';
+                break;
+            default:
+                transactionType = 'Custody Adjustment';
+                title = personName ? `Custody Adjustment (${personName})` : 'Custody Adjustment';
+                break;
+        }
+
+        const acctDisplay =
+            ctx.storage_location === 'cash_to_bank'
+                ? 'CASH → BANK'
+                : ctx.storage_location === 'bank_to_cash'
+                  ? 'BANK → CASH'
+                  : ctx.storage_location.toUpperCase();
+
+        unified.push({
+            id: `cs-${ctx.id}`,
+            originalId: ctx.id,
+            userId: ctx.user_id,
+            date: (ctx.transaction_date || '').slice(0, 10),
+            title,
+            sourceModule: 'Custody',
+            transactionType,
+            category: 'Custody',
+            amount: Number(ctx.amount || 0),
+            account: acctDisplay,
+            paymentMethod: ctx.storage_location.replace(/_/g, ' '),
+            status: ctx.is_reversed ? 'Reversed' : 'Completed',
+            description: ctx.notes ?? null,
+            personName,
+            openRoute: '/custody',
+        });
     }
 
     return unified.sort((a, b) => b.date.localeCompare(a.date));

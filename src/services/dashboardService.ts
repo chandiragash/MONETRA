@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import type {
     AccountRecord,
+    CustodyHoldingRecord,
     DashboardDataset,
     LendingRecord,
     SavingsGoalRecord,
@@ -41,18 +42,21 @@ export async function fetchDashboardDataset(userId: string): Promise<{
     dataset: DashboardDataset;
     error: string | null;
 }> {
-    const [accountsRes, transactionsRes, lendingsRes, goalsRes] = await Promise.all([
-        fetchUserTable<AccountRecord>('accounts', userId),
-        fetchUserTable<TransactionRecord>('transactions', userId),
-        fetchUserTable<LendingRecord>('lending_records', userId),
-        fetchUserTable<SavingsGoalRecord>('savings_goals', userId),
-    ]);
+    const [accountsRes, transactionsRes, lendingsRes, goalsRes, custodyRes] =
+        await Promise.all([
+            fetchUserTable<AccountRecord>('accounts', userId),
+            fetchUserTable<TransactionRecord>('transactions', userId),
+            fetchUserTable<LendingRecord>('lending_records', userId),
+            fetchUserTable<SavingsGoalRecord>('savings_goals', userId),
+            fetchUserTable<CustodyHoldingRecord>('custody_holdings', userId),
+        ]);
 
     const firstError =
         accountsRes.error ||
         transactionsRes.error ||
         lendingsRes.error ||
         goalsRes.error ||
+        custodyRes.error ||
         null;
 
     return {
@@ -61,6 +65,7 @@ export async function fetchDashboardDataset(userId: string): Promise<{
             transactions: transactionsRes.rows,
             lendings: lendingsRes.rows,
             savingsGoals: goalsRes.rows,
+            custodyHoldings: custodyRes.rows,
         },
         error: firstError,
     };

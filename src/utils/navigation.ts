@@ -4,6 +4,7 @@ export type NavSection =
     | 'lendly'
     | 'inflow'
     | 'saveora'
+    | 'custody'
     | 'convert'
     | 'calendar'
     | 'reports'
@@ -61,6 +62,13 @@ export const NAV_ITEMS: NavItemConfig[] = [
         description: 'Manage reserved savings and track your savings goals.',
         group: 'FINANCIAL MANAGEMENT',
         route: '/saveora',
+    },
+    {
+        id: 'custody',
+        label: 'Custody',
+        description: 'Custody – Money Held for Others: keep entrusted funds separate from personal income, savings, and spendable money.',
+        group: 'FINANCIAL MANAGEMENT',
+        route: '/custody',
     },
     {
         id: 'convert',

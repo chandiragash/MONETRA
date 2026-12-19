@@ -69,6 +69,8 @@ const EMPTY_RAW: ReportsRawData = {
     lendingRecords: [],
     lendingRepayments: [],
     savingsTransactions: [],
+    custodyPeople: [],
+    custodyTransactions: [],
 };
 
 const EMPTY_DATASET: DashboardDataset = {
@@ -197,6 +199,7 @@ export default function Reports() {
         else if (nav === 'lendly') navigate('/lendly');
         else if (nav === 'inflow') navigate('/inflow');
         else if (nav === 'saveora') navigate('/saveora');
+        else if (nav === 'custody') navigate('/custody');
         else if (nav === 'convert') navigate('/convert');
         else if (nav === 'settings') navigate('/settings');
         else navigate('/dashboard', { state: { section: nav } });
@@ -824,6 +827,18 @@ export default function Reports() {
                                             <option value="Savings Withdrawal">
                                                 Savings Withdrawal
                                             </option>
+                                            <option value="Custody Received">
+                                                Custody Received
+                                            </option>
+                                            <option value="Custody Returned">
+                                                Custody Returned
+                                            </option>
+                                            <option value="Custody Transfer">
+                                                Custody Transfer
+                                            </option>
+                                            <option value="Custody Reversal">
+                                                Custody Reversal
+                                            </option>
                                             <option value="Internal Transfer">
                                                 Internal Transfer
                                             </option>
@@ -846,6 +861,7 @@ export default function Reports() {
                                             <option value="Lendly">Lendly</option>
                                             <option value="Borrowing">Borrowing</option>
                                             <option value="Saveora">Saveora</option>
+                                            <option value="Custody">Custody</option>
                                             <option value="Account Converter">
                                                 Account Converter
                                             </option>

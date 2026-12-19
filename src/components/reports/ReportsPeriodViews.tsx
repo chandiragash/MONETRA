@@ -439,6 +439,11 @@ export default function ReportsPeriodViews({ mode, unified }: ReportsPeriodViews
                             <option value="Borrowing Repayment">Borrowing Repayment</option>
                             <option value="Savings Contribution">Savings Contribution</option>
                             <option value="Savings Withdrawal">Savings Withdrawal</option>
+                            <option value="Custody Received">Custody Received</option>
+                            <option value="Custody Returned">Custody Returned</option>
+                            <option value="Custody Transfer">Custody Transfer</option>
+                            <option value="Custody Reversal">Custody Reversal</option>
+                            <option value="Internal Transfer">Internal Transfer</option>
                             <option value="Other Receipts">Other Receipts</option>
                         </select>
                     </label>
@@ -456,6 +461,8 @@ export default function ReportsPeriodViews({ mode, unified }: ReportsPeriodViews
                             <option value="Lendly">Lendly</option>
                             <option value="Borrowing">Borrowing</option>
                             <option value="Saveora">Saveora</option>
+                            <option value="Custody">Custody</option>
+                            <option value="Account Converter">Account Converter</option>
                         </select>
                     </label>
                     <label>

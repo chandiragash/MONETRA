@@ -37,6 +37,7 @@ declare
     v_cash_bal numeric(12, 2) := 0;
     v_total_money numeric(12, 2) := 0;
     v_total_savings numeric(12, 2) := 0;
+    v_total_custody numeric(12, 2) := 0;
     v_available_to_spend numeric(12, 2) := 0;
     v_combined_balance numeric(12, 2) := 0;
     v_available_deducted numeric(12, 2) := 0;
@@ -139,7 +140,18 @@ begin
           and saved_amount > 0;
 
         v_total_savings := round(v_total_savings::numeric, 2);
-        v_available_to_spend := greatest(0, round((v_total_money - v_total_savings)::numeric, 2));
+
+        -- Deduct custody liability if Custody module tables exist
+        if to_regclass('public.custody_holdings') is not null then
+            select coalesce(sum(cash_held + bank_held), 0)
+            into v_total_custody
+            from public.custody_holdings
+            where user_id = v_user_id
+              and status in ('active', 'partially_returned', 'overdue');
+        end if;
+        v_total_custody := round(coalesce(v_total_custody, 0)::numeric, 2);
+
+        v_available_to_spend := greatest(0, round((v_total_money - v_total_savings - v_total_custody)::numeric, 2));
         v_combined_balance := round((v_available_to_spend + v_total_savings)::numeric, 2);
 
         -- Reject if combined balance cannot cover the expense (zero partial deductions)

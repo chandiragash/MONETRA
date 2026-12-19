@@ -256,6 +256,10 @@ export default function Saveora() {
     const handleSelectNav = (nav: NavSection) => {
         setMobileDrawerOpen(false);
         if (nav === 'saveora') return;
+        if (nav === 'custody') {
+            navigate('/custody');
+            return;
+        }
         if (nav === 'calendar') {
             navigate('/calendar');
             return;

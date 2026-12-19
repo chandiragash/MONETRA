@@ -93,10 +93,48 @@ img {
 [data-theme='dark'] .dash-summary-card,
 [data-theme='dark'] .rp-mobile-card,
 [data-theme='dark'] .cal-event-row,
-[data-theme='dark'] .cv-mobile-item {
+[data-theme='dark'] .cv-mobile-item,
+[data-theme='dark'] .cs-mobile-card,
+[data-theme='dark'] .cs-people-item,
+[data-theme='dark'] .cs-modal-row {
   background: #111827;
   border-color: #1E293B;
   color: #F1F5F9;
+}
+
+[data-theme='dark'] .dash-custody-metric {
+  background: #0F172A;
+  border-color: #1E293B;
+  color: #E2E8F0;
+}
+
+[data-theme='dark'] .dash-custody-metric.total {
+  background: rgba(217, 119, 6, 0.14);
+  border-color: rgba(217, 119, 6, 0.4);
+}
+
+[data-theme='dark'] .dash-custody-metric strong,
+[data-theme='dark'] .cs-person-link,
+[data-theme='dark'] .cs-modal-subhead,
+[data-theme='dark'] .cs-impact-head,
+[data-theme='dark'] .cs-impact-grid strong,
+[data-theme='dark'] .cs-holding-strip strong,
+[data-theme='dark'] .cs-person-kpis strong {
+  color: #F1F5F9;
+}
+
+[data-theme='dark'] .dash-custody-metric.total strong {
+  color: #FBBF24;
+}
+
+[data-theme='dark'] .cs-impact-box,
+[data-theme='dark'] .cs-holding-strip,
+[data-theme='dark'] .cs-quick-person-box,
+[data-theme='dark'] .cs-person-kpis > div,
+[data-theme='dark'] .cs-id-chip {
+  background: #0F172A;
+  border-color: #1E293B;
+  color: #94A3B8;
 }
 
 [data-theme='dark'] .cv-mode-card,

@@ -942,6 +942,68 @@
     gap: 14px;
 }
 
+.dash-custody-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.dash-custody-sub {
+    display: block;
+    margin-top: 3px;
+    font-size: 11px;
+    color: #64748B;
+}
+
+.dash-custody-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.dash-custody-metric {
+    padding: 12px 14px;
+    border: 1px solid #DCE4EE;
+    border-radius: 10px;
+    background: #F8FAFC;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.dash-custody-metric.total {
+    background: #FFFBEB;
+    border-color: #FDE68A;
+}
+
+.dash-custody-metric span {
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748B;
+}
+
+.dash-custody-metric strong {
+    font-size: 19px;
+    font-weight: 700;
+    color: #111827;
+    font-variant-numeric: tabular-nums;
+}
+
+.dash-custody-metric.total strong {
+    color: #B45309;
+}
+
+.dash-custody-metric small {
+    font-size: 10.5px;
+    color: #64748B;
+}
+
+@media (max-width: 767px) {
+    .dash-custody-metrics {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 .dash-card {
     background: #FFFFFF;
     border: 1px solid #DCE4EE;

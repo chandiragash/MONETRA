@@ -7,6 +7,7 @@ import {
     ArrowUpRight,
     Banknote,
     CalendarClock,
+    HandCoins,
     Landmark,
     PiggyBank,
     Plus,
@@ -36,6 +37,7 @@ const EMPTY_DATASET: DashboardDataset = {
     transactions: [],
     lendings: [],
     savingsGoals: [],
+    custodyHoldings: [],
 };
 
 const TREND_PERIODS: { id: TrendPeriod; label: string }[] = [
@@ -158,6 +160,10 @@ export default function Dashboard() {
         }
         if (nav === 'saveora') {
             navigate('/saveora');
+            return;
+        }
+        if (nav === 'custody') {
+            navigate('/custody');
             return;
         }
         if (nav === 'convert') {
@@ -394,10 +400,69 @@ export default function Dashboard() {
                                         <strong>
                                             {formatCurrency(summary.availableToSpend)}
                                         </strong>
-                                        <small>Total Money − Savings</small>
+                                        <small>
+                                            {summary.totalCustodyLiability > 0
+                                                ? 'Total Money − Savings − Custody'
+                                                : 'Total Money − Savings'}
+                                        </small>
                                     </article>
                                 </>
                             )}
+                        </section>
+
+                        {/* MONEY HELD FOR OTHERS (CUSTODY LIABILITY) */}
+                        <section
+                            className="dash-card dash-custody-strip"
+                            aria-label="Money Held for Others"
+                        >
+                            <div className="dash-card-head dash-card-head-wrap">
+                                <div>
+                                    <span className="dash-icon-title">
+                                        <HandCoins size={16} />
+                                        <h3>Money Held for Others</h3>
+                                    </span>
+                                    <small className="dash-custody-sub">
+                                        Custody liability — kept separate from personal income,
+                                        savings &amp; spendable balance
+                                    </small>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="dash-link-btn"
+                                    onClick={() => handleSelectNav('custody')}
+                                >
+                                    <span>Manage Custody</span>
+                                    <ArrowUpRight size={14} />
+                                </button>
+                            </div>
+
+                            <div className="dash-custody-metrics">
+                                <div className="dash-custody-metric total">
+                                    <span>Total Custody</span>
+                                    <strong>
+                                        {loading
+                                            ? '—'
+                                            : formatCurrency(summary.totalCustodyLiability)}
+                                    </strong>
+                                    <small>
+                                        {summary.custodyHoldingsCount} active holding(s)
+                                    </small>
+                                </div>
+                                <div className="dash-custody-metric">
+                                    <span>Cash Held</span>
+                                    <strong>
+                                        {loading ? '—' : formatCurrency(summary.custodyCashHeld)}
+                                    </strong>
+                                    <small>Inside physical Cash balance</small>
+                                </div>
+                                <div className="dash-custody-metric">
+                                    <span>Bank Held</span>
+                                    <strong>
+                                        {loading ? '—' : formatCurrency(summary.custodyBankHeld)}
+                                    </strong>
+                                    <small>Inside linked Bank balance</small>
+                                </div>
+                            </div>
                         </section>
 
                         {/* 3 OVERVIEW CARDS */}

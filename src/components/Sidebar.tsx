@@ -48,6 +48,8 @@ function renderNavIcon(id: NavSection) {
             return <ArrowDownLeft {...iconProps} />;
         case 'saveora':
             return <PiggyBank {...iconProps} />;
+        case 'custody':
+            return <HandCoins {...iconProps} />;
         case 'convert':
             return <ArrowLeftRight {...iconProps} />;
         case 'calendar':
@@ -249,8 +251,19 @@ export default function Sidebar({
                                                 type="button"
                                                 className={`dash-nav-item ${isActive ? 'active' : ''}`}
                                                 onClick={() => handleNavClick(item.id)}
-                                                title={effectiveCollapsed ? item.label : undefined}
+                                                title={
+                                                    item.id === 'custody'
+                                                        ? 'Custody – Money Held for Others'
+                                                        : effectiveCollapsed
+                                                          ? item.label
+                                                          : undefined
+                                                }
                                                 data-tooltip={effectiveCollapsed ? item.label : undefined}
+                                                aria-label={
+                                                    item.id === 'custody'
+                                                        ? 'Custody – Money Held for Others'
+                                                        : undefined
+                                                }
                                                 aria-current={isActive ? 'page' : undefined}
                                             >
                                                 <span className="dash-nav-icon">
