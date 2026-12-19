@@ -1719,7 +1719,9 @@ export default function Custody() {
                                                                         ? 'overdue'
                                                                         : log.action === 'edit'
                                                                           ? 'partially_returned'
-                                                                          : 'reversed'
+                                                                          : log.action === 'repair'
+                                                                            ? 'active'
+                                                                            : 'reversed'
                                                                 }`}
                                                             >
                                                                 {log.action.toUpperCase()}

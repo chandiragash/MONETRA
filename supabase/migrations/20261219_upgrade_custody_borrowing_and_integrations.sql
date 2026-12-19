@@ -2491,7 +2491,7 @@ grant execute on function public.custody_reverse_transaction(uuid, text, date, u
 create table if not exists public.custody_audit_logs (
     id uuid primary key default gen_random_uuid(),
     user_id uuid not null references auth.users(id) on delete cascade,
-    action text not null check (action in ('edit', 'delete', 'reverse')),
+    action text not null check (action in ('edit', 'delete', 'reverse', 'repair')),
     entity_type text not null,
     transaction_id uuid not null,
     before_data jsonb,
@@ -2499,6 +2499,25 @@ create table if not exists public.custody_audit_logs (
     reason text,
     created_at timestamptz not null default now()
 );
+
+do $$
+declare
+    v_log_rec record;
+begin
+    for v_log_rec in
+        select conname
+        from pg_constraint
+        where conrelid = 'public.custody_audit_logs'::regclass
+          and contype = 'c'
+          and pg_get_constraintdef(oid) ilike '%action%'
+    loop
+        execute format('alter table public.custody_audit_logs drop constraint %I', v_log_rec.conname);
+    end loop;
+
+    alter table public.custody_audit_logs
+        add constraint custody_audit_logs_action_check
+        check (action in ('edit', 'delete', 'reverse', 'repair'));
+end $$;
 
 create index if not exists custody_audit_logs_user_date_idx
     on public.custody_audit_logs (user_id, created_at desc);
@@ -3342,6 +3361,7 @@ declare
     v_alloc_hid uuid;
     v_alloc_amt numeric(12, 2);
     v_before jsonb;
+    v_reverted_legacy boolean := false;
     v_next_returned numeric(12, 2);
     v_next_repaid numeric(12, 2);
     v_next_interest numeric(12, 2);
@@ -3428,6 +3448,7 @@ begin
                 update public.accounts
                 set balance = round((balance - v_orig.amount)::numeric, 2), updated_at = now()
                 where id = v_acct.id and user_id = v_user_id;
+                v_reverted_legacy := true;
             elsif found then
                 raise exception using errcode = 'P0001', message = 'Insufficient personal Cash/Bank balance to delete this legacy custody receipt.';
             end if;
@@ -3452,6 +3473,7 @@ begin
                 update public.accounts
                 set balance = round((balance + v_orig.amount)::numeric, 2), updated_at = now()
                 where id = v_acct.id and user_id = v_user_id;
+                v_reverted_legacy := true;
             end if;
         end if;
 
@@ -3593,8 +3615,16 @@ begin
         delete from public.custody_transactions where id = v_orig.id and user_id = v_user_id;
     end if;
 
-    insert into public.custody_audit_logs (user_id, action, entity_type, transaction_id, before_data, reason)
-    values (v_user_id, 'delete', v_orig.transaction_type, v_orig.id, v_before, nullif(trim(coalesce(p_reason, '')), ''));
+    insert into public.custody_audit_logs (user_id, action, entity_type, transaction_id, before_data, after_data, reason)
+    values (
+        v_user_id,
+        'delete',
+        v_orig.transaction_type,
+        v_orig.id,
+        v_before,
+        case when v_reverted_legacy then jsonb_build_object('reverted_legacy_account', true) else null end,
+        nullif(trim(coalesce(p_reason, '')), '')
+    );
 
     return jsonb_build_object('deleted_id', v_orig.id, 'source_kind', 'custody_tx');
 end;
@@ -3637,6 +3667,188 @@ begin
                 )
             );
     end if;
+end $$;
+
+-- =========================================================
+-- 13. LEDGER-VERIFIED IDEMPOTENT LEGACY BALANCE REPAIR
+-- Safely checks audit logs & custody transactions and reverses any
+-- pre-separation Custody Money Received addition to personal Cash/Bank
+-- at most once (never runs twice; preserves unrelated transactions).
+-- =========================================================
+do $$
+declare
+    v_del record;
+    v_tx record;
+    v_acct public.accounts%rowtype;
+    v_amt numeric(12, 2);
+    v_ret_offset numeric(12, 2);
+    v_net_deduct numeric(12, 2);
+    v_holding_id uuid;
+    v_acct_id uuid;
+    v_after_bal numeric(12, 2);
+begin
+    -- A. Already-deleted legacy Money Received entries (e.g., deleted before legacy-account cleanup)
+    for v_del in
+        select l.*
+        from public.custody_audit_logs l
+        where l.action = 'delete'
+          and l.entity_type = 'money_received'
+          and nullif(l.before_data->>'account_id', '') is not null
+          and coalesce(l.after_data->>'reverted_legacy_account', 'false') <> 'true'
+          and not exists (
+              select 1
+              from public.custody_audit_logs r
+              where r.user_id = l.user_id
+                and r.action in ('repair', 'reverse')
+                and r.transaction_id = l.transaction_id
+          )
+    loop
+        v_acct_id := (v_del.before_data->>'account_id')::uuid;
+        v_holding_id := nullif(v_del.before_data->>'holding_id', '')::uuid;
+        v_amt := round(coalesce((v_del.before_data->>'amount')::numeric, 0)::numeric, 2);
+
+        v_ret_offset := 0;
+        if v_holding_id is not null then
+            select coalesce(sum(round(coalesce((a.before_data->>'amount')::numeric, 0)::numeric, 2)), 0)
+            into v_ret_offset
+            from public.custody_audit_logs a
+            where a.user_id = v_del.user_id
+              and a.action = 'delete'
+              and a.entity_type = 'money_returned'
+              and nullif(a.before_data->>'holding_id', '')::uuid = v_holding_id
+              and nullif(a.before_data->>'account_id', '')::uuid = v_acct_id
+              and coalesce(a.after_data->>'reverted_legacy_account', 'false') = 'true';
+        end if;
+
+        v_net_deduct := greatest(0, round((v_amt - coalesce(v_ret_offset, 0))::numeric, 2));
+        if v_net_deduct > 0 then
+            select * into v_acct
+            from public.accounts
+            where id = v_acct_id and user_id = v_del.user_id
+            for update;
+
+            if found and round(coalesce(v_acct.balance, 0)::numeric, 2) >= v_net_deduct then
+                v_after_bal := round((v_acct.balance - v_net_deduct)::numeric, 2);
+
+                update public.accounts
+                set balance = v_after_bal,
+                    updated_at = now()
+                where id = v_acct.id and user_id = v_del.user_id;
+
+                insert into public.custody_audit_logs (
+                    user_id,
+                    action,
+                    entity_type,
+                    transaction_id,
+                    before_data,
+                    after_data,
+                    reason
+                )
+                values (
+                    v_del.user_id,
+                    'repair',
+                    'legacy_balance_repair',
+                    v_del.transaction_id,
+                    jsonb_build_object(
+                        'account_id', v_acct.id,
+                        'account_type', v_acct.account_type,
+                        'balance_before', v_acct.balance,
+                        'source_tx_id', v_del.transaction_id
+                    ),
+                    jsonb_build_object(
+                        'account_id', v_acct.id,
+                        'account_type', v_acct.account_type,
+                        'balance_after', v_after_bal,
+                        'deducted', v_net_deduct
+                    ),
+                    'Repaired personal ' || initcap(v_acct.account_type) || ' balance from pre-separation Custody Money Received entry'
+                );
+            end if;
+        end if;
+    end loop;
+
+    -- B. Any still-active legacy Money Held entries carrying account_id IS NOT NULL
+    for v_tx in
+        select t.*
+        from public.custody_transactions t
+        where t.transaction_type = 'money_received'
+          and not t.is_reversed
+          and t.account_id is not null
+          and not exists (
+              select 1
+              from public.custody_audit_logs r
+              where r.user_id = t.user_id
+                and r.action = 'repair'
+                and r.transaction_id = t.id
+          )
+    loop
+        select coalesce(sum(rt.amount), 0)
+        into v_ret_offset
+        from public.custody_transactions rt
+        where rt.user_id = v_tx.user_id
+          and rt.holding_id = v_tx.holding_id
+          and rt.transaction_type = 'money_returned'
+          and not rt.is_reversed
+          and rt.account_id = v_tx.account_id;
+
+        v_net_deduct := greatest(0, round((v_tx.amount - coalesce(v_ret_offset, 0))::numeric, 2));
+
+        if v_net_deduct > 0 then
+            select * into v_acct
+            from public.accounts
+            where id = v_tx.account_id and user_id = v_tx.user_id
+            for update;
+
+            if found and round(coalesce(v_acct.balance, 0)::numeric, 2) >= v_net_deduct then
+                v_after_bal := round((v_acct.balance - v_net_deduct)::numeric, 2);
+
+                update public.accounts
+                set balance = v_after_bal,
+                    updated_at = now()
+                where id = v_acct.id and user_id = v_tx.user_id;
+
+                update public.custody_transactions
+                set account_id = null,
+                    destination_account_id = null
+                where holding_id = v_tx.holding_id
+                  and user_id = v_tx.user_id
+                  and transaction_type in ('money_received', 'money_returned', 'cash_to_bank', 'bank_to_cash');
+
+                update public.custody_holdings
+                set destination_account_id = null
+                where id = v_tx.holding_id
+                  and user_id = v_tx.user_id;
+
+                insert into public.custody_audit_logs (
+                    user_id,
+                    action,
+                    entity_type,
+                    transaction_id,
+                    before_data,
+                    after_data,
+                    reason
+                )
+                values (
+                    v_tx.user_id,
+                    'repair',
+                    'legacy_balance_repair',
+                    v_tx.id,
+                    jsonb_build_object(
+                        'account_id', v_acct.id,
+                        'account_type', v_acct.account_type,
+                        'balance_before', v_acct.balance
+                    ),
+                    jsonb_build_object(
+                        'account_id', v_acct.id,
+                        'account_type', v_acct.account_type,
+                        'balance_after', v_after_bal,
+                        'deducted', v_net_deduct
+                    ),
+                    'Detached active Custody holding from personal ' || initcap(v_acct.account_type) || ' balance'
+                );
+            end if;
+        end if;
+    end loop;
 end $$;
 
 notify pgrst, 'reload schema';

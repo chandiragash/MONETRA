@@ -144,7 +144,7 @@ export interface CustodyTransactionRow {
 export interface CustodyAuditLogRow {
     id: string;
     user_id: string;
-    action: 'edit' | 'delete' | 'reverse';
+    action: 'edit' | 'delete' | 'reverse' | 'repair';
     entity_type: string;
     transaction_id: string;
     before_data: Record<string, unknown> | null;
