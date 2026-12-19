@@ -2255,6 +2255,21 @@ begin
             raise exception using errcode = 'P0001', message = 'Cannot reverse receipt after custody funds were transferred between Cash and Bank. Reverse the transfer first.';
         end if;
 
+        if v_orig.account_id is not null then
+            select * into v_acct
+            from public.accounts
+            where id = v_orig.account_id and user_id = v_user_id
+            for update;
+
+            if found and coalesce(v_acct.balance, 0) >= v_orig.amount then
+                update public.accounts
+                set balance = round((balance - v_orig.amount)::numeric, 2), updated_at = now()
+                where id = v_acct.id and user_id = v_user_id;
+            elsif found then
+                raise exception using errcode = 'P0001', message = 'Insufficient personal account balance to reverse this legacy custody receipt.';
+            end if;
+        end if;
+
         update public.custody_holdings
         set cash_held = 0, bank_held = 0, status = 'reversed', updated_at = now()
         where id = v_holding.id and user_id = v_user_id;
@@ -2267,6 +2282,19 @@ begin
 
         if not found or v_holding.status = 'reversed' then
             raise exception using errcode = 'P0001', message = 'Holding not found or already reversed.';
+        end if;
+
+        if v_orig.account_id is not null then
+            select * into v_acct
+            from public.accounts
+            where id = v_orig.account_id and user_id = v_user_id
+            for update;
+
+            if found then
+                update public.accounts
+                set balance = round((balance + v_orig.amount)::numeric, 2), updated_at = now()
+                where id = v_acct.id and user_id = v_user_id;
+            end if;
         end if;
 
         update public.custody_holdings
@@ -3391,6 +3419,20 @@ begin
             raise exception using errcode = 'P0001', message = 'Cannot delete this receipt while linked audit transactions still reference it.';
         end if;
 
+        -- Only revert personal account if this was a legacy receipt created with a linked account_id
+        if v_orig.account_id is not null then
+            select * into v_acct from public.accounts
+            where id = v_orig.account_id and user_id = v_user_id for update;
+
+            if found and round(coalesce(v_acct.balance, 0)::numeric, 2) >= v_orig.amount then
+                update public.accounts
+                set balance = round((balance - v_orig.amount)::numeric, 2), updated_at = now()
+                where id = v_acct.id and user_id = v_user_id;
+            elsif found then
+                raise exception using errcode = 'P0001', message = 'Insufficient personal Cash/Bank balance to delete this legacy custody receipt.';
+            end if;
+        end if;
+
         delete from public.custody_transactions where id = v_orig.id and user_id = v_user_id;
         delete from public.custody_holdings where id = v_holding.id and user_id = v_user_id;
 
@@ -3400,6 +3442,17 @@ begin
 
         if not found or v_holding.status = 'reversed' then
             raise exception using errcode = 'P0001', message = 'Linked holding not found or reversed.';
+        end if;
+
+        if v_orig.account_id is not null then
+            select * into v_acct from public.accounts
+            where id = v_orig.account_id and user_id = v_user_id for update;
+
+            if found then
+                update public.accounts
+                set balance = round((balance + v_orig.amount)::numeric, 2), updated_at = now()
+                where id = v_acct.id and user_id = v_user_id;
+            end if;
         end if;
 
         v_next_returned := greatest(0, round((v_holding.returned_amount - v_orig.amount)::numeric, 2));
