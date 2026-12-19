@@ -635,10 +635,8 @@ export default function Custody() {
                         <div className="cal-setup-banner">
                             <AlertCircle size={16} />
                             <span style={{ flex: 1 }}>
-                                Custody tables or borrowing RPCs are not yet up to date in
+                                Custody tables &amp; borrowing RPCs are not yet up to date in
                                 Supabase. Run{' '}
-                                <code>supabase/migrations/20261219_create_custody_tables.sql</code>{' '}
-                                followed by{' '}
                                 <code>
                                     supabase/migrations/20261219_upgrade_custody_borrowing_and_integrations.sql
                                 </code>{' '}
