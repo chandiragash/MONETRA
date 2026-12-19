@@ -180,7 +180,9 @@ img {
   color: #5EEAD4;
 }
 
-[data-theme='dark'] .cv-summary-row {
+[data-theme='dark'] .cv-summary-row,
+[data-theme='dark'] .cv-form .dash-card-head,
+[data-theme='dark'] .cv-summary-card .dash-card-head {
   border-color: #1E293B;
 }
 

@@ -383,8 +383,8 @@ export default function AccountConvert() {
                 />
 
                 <main className="dash-content cv-content">
-                    <div className="sp-header-row">
-                        <div>
+                    <div className="sp-header-row cv-header-row">
+                        <div className="cv-header-copy">
                             <h2 className="sp-page-title">Account ↔ Cash Conversion</h2>
                             <p className="sp-page-sub">
                                 Transfer internal balances between Account (Bank) and Cash Wallet or
@@ -393,7 +393,7 @@ export default function AccountConvert() {
                         </div>
                         <button
                             type="button"
-                            className="dash-btn-outline"
+                            className="dash-btn-outline cv-header-action"
                             onClick={() => navigate('/reports')}
                         >
                             <span>View All Reports</span>
@@ -495,7 +495,7 @@ export default function AccountConvert() {
 
                     {/* CONVERSION FORM + LIVE SUMMARY */}
                     <section className="cv-workspace">
-                        <div className="dash-card">
+                        <div className="dash-card cv-workspace-card">
                             {lastCompleted ? (
                                 <div className="cv-success-card" role="status">
                                     <div className="cv-success-badge">
@@ -567,7 +567,7 @@ export default function AccountConvert() {
                                     </div>
                                 </div>
                             ) : (
-                                <form onSubmit={handleOpenConfirm} className="sp-form">
+                                <form onSubmit={handleOpenConfirm} className="sp-form cv-form">
                                     <div className="dash-card-head">
                                         <h3>Convert Balance</h3>
                                         <small>Atomic double-entry balance update</small>
@@ -783,7 +783,7 @@ export default function AccountConvert() {
                         </div>
 
                         {/* LIVE SUMMARY CARD */}
-                        <aside className="dash-card">
+                        <aside className="dash-card cv-summary-card">
                             <div className="dash-card-head">
                                 <span className="dash-icon-title">
                                     <ShieldCheck size={16} />
@@ -878,7 +878,7 @@ export default function AccountConvert() {
                     </section>
 
                     {/* CONVERSION HISTORY */}
-                    <section className="dash-card">
+                    <section className="dash-card cv-history-card">
                         <div className="dash-card-head">
                             <h3>Conversion History ({filteredConversions.length})</h3>
                             <small>Verified atomic ledger</small>
@@ -935,7 +935,7 @@ export default function AccountConvert() {
                                             <tr>
                                                 <th>Transaction ID</th>
                                                 <th>Conversion Type</th>
-                                                <th>Amount</th>
+                                                <th className="align-right">Amount</th>
                                                 <th>Previous Balance</th>
                                                 <th>Updated Balance</th>
                                                 <th>Date &amp; Time</th>
@@ -1005,7 +1005,7 @@ export default function AccountConvert() {
                                                                 </span>
                                                             </div>
                                                         </td>
-                                                        <td className="tx-amt">
+                                                        <td className="align-right tx-amt">
                                                             {formatCurrency(Number(row.amount))}
                                                         </td>
                                                         <td>
