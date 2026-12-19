@@ -47,6 +47,7 @@ export interface UnifiedCustodyActivity {
     holdingId: string | null;
     loanId: string | null;
     rawTx?: CustodyTransactionRow;
+    rawExpense?: CustodyBorrowedExpenseRow;
 }
 
 export interface PersonCustodySummary {
@@ -234,16 +235,27 @@ export function buildUnifiedCustodyActivities(
         const personName = tx.person_id
             ? peopleMap.get(tx.person_id)?.name ?? 'Unknown Person'
             : 'Custody Pool';
+        const isHeldActivity =
+            tx.transaction_type === 'money_received' ||
+            tx.transaction_type === 'money_returned' ||
+            tx.transaction_type === 'cash_to_bank' ||
+            tx.transaction_type === 'bank_to_cash';
         const acct = tx.account_id ? accountsMap.get(tx.account_id) : undefined;
-        const accountLabel = acct
-            ? acct.account_type === 'bank'
-                ? 'Bank Account'
-                : 'Cash Wallet'
-            : tx.storage_location === 'cash'
-              ? 'Cash Wallet'
-              : tx.storage_location === 'bank'
-                ? 'Bank Account'
-                : 'Cash ↔ Bank';
+        const accountLabel = isHeldActivity
+            ? tx.storage_location === 'cash'
+                ? 'Custody Cash (Separate)'
+                : tx.storage_location === 'bank'
+                  ? 'Custody Bank (Separate)'
+                  : 'Custody Cash ↔ Bank'
+            : acct
+              ? acct.account_type === 'bank'
+                  ? 'Bank Account'
+                  : 'Cash Wallet'
+              : tx.storage_location === 'cash'
+                ? 'Cash Wallet'
+                : tx.storage_location === 'bank'
+                  ? 'Bank Account'
+                  : 'Cash ↔ Bank';
 
         items.push({
             id: `ct-${tx.id}`,
@@ -287,6 +299,7 @@ export function buildUnifiedCustodyActivities(
             sourceKind: 'spendly_borrowed',
             holdingId: null,
             loanId: exp.custody_loan_id,
+            rawExpense: exp,
         });
     }
 

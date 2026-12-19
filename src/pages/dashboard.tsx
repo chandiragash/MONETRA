@@ -401,11 +401,7 @@ export default function Dashboard() {
                                         <strong>
                                             {formatCurrency(summary.availableToSpend)}
                                         </strong>
-                                        <small>
-                                            {summary.totalCustodyLiability > 0
-                                                ? 'Total Money − Savings − Custody'
-                                                : 'Total Money − Savings'}
-                                        </small>
+                                        <small>Total Money − Savings</small>
                                     </article>
                                 </>
                             )}
@@ -485,7 +481,7 @@ export default function Dashboard() {
                                     <strong>
                                         {loading ? '—' : formatCurrency(summary.netPersonalMoney)}
                                     </strong>
-                                    <small>Total Money − Held − Borrowed</small>
+                                    <small>Total Money − Borrowed</small>
                                 </div>
                             </div>
                         </section>

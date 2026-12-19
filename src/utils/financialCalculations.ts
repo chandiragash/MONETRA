@@ -334,13 +334,10 @@ export function computeFinancialSummary(dataset: DashboardDataset): FinancialSum
     );
     const custodyLoansCount = openLoans.length;
 
-    // Available to spend deducts Savings + Money Held for Others once (borrowed cash/bank remains spendable)
-    const availableToSpend = Math.max(
-        0,
-        totalMoney - reservedSavings - totalCustodyLiability
-    );
-    // Net Personal Money deducts both custody held and borrowed debt liabilities exactly once
-    const netPersonalMoney = totalMoney - totalCustodyLiability - totalBorrowedOutstanding;
+    // Available to spend deducts Reserved Savings only (Money Held for Others is completely separate from personal Cash/Bank)
+    const availableToSpend = Math.max(0, totalMoney - reservedSavings);
+    // Net Personal Money deducts borrowed debt liability (Money Held for Others is already outside personal accounts)
+    const netPersonalMoney = totalMoney - totalBorrowedOutstanding;
 
     // 3. Expenses & Earned Income (excluding borrowed money & lending repayments)
     let todaysExpense = 0;

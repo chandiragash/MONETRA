@@ -141,6 +141,18 @@ export interface CustodyTransactionRow {
     created_at: string;
 }
 
+export interface CustodyAuditLogRow {
+    id: string;
+    user_id: string;
+    action: 'edit' | 'delete' | 'reverse';
+    entity_type: string;
+    transaction_id: string;
+    before_data: Record<string, unknown> | null;
+    after_data: Record<string, unknown> | null;
+    reason: string | null;
+    created_at: string;
+}
+
 export interface CustodyPersonInput {
     name: string;
     phone?: string;
@@ -209,6 +221,21 @@ export interface TransferCustodyFundsInput {
     targetAccountId?: string | null;
     notes?: string;
     idempotencyKey: string;
+}
+
+export interface EditCustodyTransactionInput {
+    transactionId: string;
+    sourceKind: 'custody_tx' | 'spendly_borrowed';
+    personId?: string | null;
+    amount?: number;
+    interestPaid?: number;
+    date?: string;
+    storageLocation?: AccountKind | null;
+    accountId?: string | null;
+    purpose?: string | null;
+    notes?: string | null;
+    title?: string | null;
+    category?: string | null;
 }
 
 const ATTACHMENT_BUCKET = 'custody-attachments';
@@ -374,11 +401,12 @@ export async function fetchCustodyData(userId: string): Promise<{
     repayments: CustodyRepaymentRow[];
     borrowedExpenses: CustodyBorrowedExpenseRow[];
     transactions: CustodyTransactionRow[];
+    auditLogs: CustodyAuditLogRow[];
     accounts: AccountRecord[];
     tablesMissing: boolean;
     error: string | null;
 }> {
-    const [peopleRes, holdingsRes, loansRes, repRes, txRes, spendRes, accRes] =
+    const [peopleRes, holdingsRes, loansRes, repRes, txRes, spendRes, auditRes, accRes] =
         await Promise.all([
             supabase
                 .from('custody_people')
@@ -415,6 +443,12 @@ export async function fetchCustodyData(userId: string): Promise<{
                 .eq('type', 'expense')
                 .eq('funding_source', 'borrowed')
                 .order('transaction_date', { ascending: false }),
+            supabase
+                .from('custody_audit_logs')
+                .select('*')
+                .eq('user_id', userId)
+                .order('created_at', { ascending: false })
+                .limit(50),
             supabase.from('accounts').select('*').eq('user_id', userId),
         ]);
 
@@ -423,6 +457,7 @@ export async function fetchCustodyData(userId: string): Promise<{
     const loansMissing = isMissingRelation(loansRes.error);
     const repMissing = isMissingRelation(repRes.error);
     const txMissing = isMissingRelation(txRes.error);
+    const auditMissing = isMissingRelation(auditRes.error);
     const spendColMissing =
         Boolean(spendRes.error) &&
         (spendRes.error?.code === '42703' ||
@@ -435,6 +470,7 @@ export async function fetchCustodyData(userId: string): Promise<{
         loansMissing ||
         repMissing ||
         txMissing ||
+        auditMissing ||
         spendColMissing;
 
     const firstError =
@@ -443,6 +479,7 @@ export async function fetchCustodyData(userId: string): Promise<{
         (!loansMissing ? loansRes.error?.message : null) ||
         (!repMissing ? repRes.error?.message : null) ||
         (!txMissing ? txRes.error?.message : null) ||
+        (!auditMissing ? auditRes.error?.message : null) ||
         (!spendColMissing && !isMissingRelation(spendRes.error) ? spendRes.error?.message : null) ||
         (!accMissing ? accRes.error?.message : null) ||
         null;
@@ -457,6 +494,7 @@ export async function fetchCustodyData(userId: string): Promise<{
                 ? []
                 : ((spendRes.data as CustodyBorrowedExpenseRow[]) ?? []),
         transactions: txMissing ? [] : ((txRes.data as CustodyTransactionRow[]) ?? []),
+        auditLogs: auditMissing ? [] : ((auditRes.data as CustodyAuditLogRow[]) ?? []),
         accounts: accMissing ? [] : ((accRes.data as AccountRecord[]) ?? []),
         tablesMissing,
         error: firstError,
@@ -890,4 +928,55 @@ export async function reverseCustodyTransaction(
         transaction: payload?.transaction ?? null,
         error: null,
     };
+}
+
+export async function editCustodyTransaction(
+    input: EditCustodyTransactionInput
+): Promise<{ error: string | null }> {
+    const { error } = await supabase.rpc('custody_edit_transaction', {
+        p_transaction_id: input.transactionId,
+        p_source_kind: input.sourceKind,
+        p_person_id: input.personId ?? null,
+        p_amount: input.amount ?? null,
+        p_interest_paid: input.interestPaid ?? null,
+        p_date: input.date ?? null,
+        p_storage_location: input.storageLocation ?? null,
+        p_account_id: input.accountId ?? null,
+        p_purpose: input.purpose ?? null,
+        p_notes: input.notes ?? null,
+        p_title: input.title ?? null,
+        p_category: input.category ?? null,
+    });
+
+    if (error) {
+        return {
+            error: isMissingRelation(error)
+                ? 'Custody edit RPC is missing in Supabase. Run the latest Custody SQL migration first.'
+                : error.message,
+        };
+    }
+
+    return { error: null };
+}
+
+export async function deleteCustodyTransaction(
+    transactionId: string,
+    sourceKind: 'custody_tx' | 'spendly_borrowed',
+    reason?: string
+): Promise<{ error: string | null }> {
+    const { error } = await supabase.rpc('custody_delete_transaction', {
+        p_transaction_id: transactionId,
+        p_source_kind: sourceKind,
+        p_reason: reason?.trim() || null,
+    });
+
+    if (error) {
+        return {
+            error: isMissingRelation(error)
+                ? 'Custody delete RPC is missing in Supabase. Run the latest Custody SQL migration first.'
+                : error.message,
+        };
+    }
+
+    return { error: null };
 }

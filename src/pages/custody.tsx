@@ -10,12 +10,14 @@ import {
     CheckCircle2,
     Eye,
     HandCoins,
+    History,
     Landmark,
     Pencil,
     Plus,
     RefreshCw,
     RotateCcw,
     Search,
+    Trash2,
     Undo2,
     Wallet,
     X,
@@ -39,6 +41,8 @@ import {
 } from '../components/custody/CustodyTablesAndReports';
 import {
     createCustodyPerson,
+    deleteCustodyTransaction,
+    editCustodyTransaction,
     fetchCustodyData,
     generateIdempotencyKey,
     getCustodyStatusLabel,
@@ -47,6 +51,7 @@ import {
     reverseCustodyTransaction,
     setCustodyPersonArchived,
     updateCustodyPerson,
+    type CustodyAuditLogRow,
     type CustodyBorrowedExpenseRow,
     type CustodyHoldingRow,
     type CustodyLoanRow,
@@ -63,11 +68,13 @@ import {
     enrichCustodyHoldings,
     enrichCustodyLoans,
     type PersonCustodySummary,
+    type UnifiedCustodyActivity,
 } from '../utils/custodyAnalytics';
 import {
     computeFinancialSummary,
     formatCurrency,
     formatShortDate,
+    type AccountKind,
     type AccountRecord,
     type DashboardDataset,
 } from '../utils/financialCalculations';
@@ -128,6 +135,7 @@ export default function Custody() {
     const [repayments, setRepayments] = useState<CustodyRepaymentRow[]>([]);
     const [borrowedExpenses, setBorrowedExpenses] = useState<CustodyBorrowedExpenseRow[]>([]);
     const [transactions, setTransactions] = useState<CustodyTransactionRow[]>([]);
+    const [auditLogs, setAuditLogs] = useState<CustodyAuditLogRow[]>([]);
     const [accounts, setAccounts] = useState<AccountRecord[]>([]);
     const [dashDataset, setDashDataset] = useState<DashboardDataset>(EMPTY_DATASET);
 
@@ -163,6 +171,26 @@ export default function Custody() {
     const [reverseError, setReverseError] = useState('');
     const [reversing, setReversing] = useState(false);
     const [reverseIdemKey, setReverseIdemKey] = useState(() => generateIdempotencyKey());
+
+    // Edit & Delete Transaction modals
+    const [editingActivity, setEditingActivity] = useState<UnifiedCustodyActivity | null>(null);
+    const [edPersonId, setEdPersonId] = useState('');
+    const [edAmount, setEdAmount] = useState('');
+    const [edInterest, setEdInterest] = useState('');
+    const [edDate, setEdDate] = useState('');
+    const [edLocation, setEdLocation] = useState<AccountKind>('cash');
+    const [edAccountId, setEdAccountId] = useState('');
+    const [edPurpose, setEdPurpose] = useState('');
+    const [edNotes, setEdNotes] = useState('');
+    const [edTitle, setEdTitle] = useState('');
+    const [edCategory, setEdCategory] = useState('');
+    const [edError, setEdError] = useState('');
+    const [savingEdit, setSavingEdit] = useState(false);
+
+    const [deletingActivity, setDeletingActivity] = useState<UnifiedCustodyActivity | null>(null);
+    const [deleteReason, setDeleteReason] = useState('');
+    const [deleteError, setDeleteError] = useState('');
+    const [deletingTx, setDeletingTx] = useState(false);
 
     const showToast = (msg: string) => {
         setToast(msg);
@@ -205,6 +233,7 @@ export default function Custody() {
             setRepayments(csRes.repayments);
             setBorrowedExpenses(csRes.borrowedExpenses);
             setTransactions(csRes.transactions);
+            setAuditLogs(csRes.auditLogs);
             setAccounts(csRes.accounts);
             setTablesMissing(csRes.tablesMissing);
             setDashDataset(dashRes.dataset);
@@ -511,8 +540,149 @@ export default function Custody() {
         refreshAll(
             res.duplicate
                 ? 'Duplicate reversal prevented.'
-                : 'Transaction reversed and account balances reconciled.'
+                : 'Transaction reversed and balances reconciled.'
         );
+    };
+
+    const openEditActivity = (act: UnifiedCustodyActivity) => {
+        setEditingActivity(act);
+        setEdError('');
+        setEdDate(act.date || new Date().toISOString().slice(0, 10));
+        setEdAmount(String(act.amount));
+
+        if (act.sourceKind === 'spendly_borrowed' && act.rawExpense) {
+            const exp = act.rawExpense;
+            setEdTitle(exp.title);
+            setEdCategory(exp.category);
+            setEdLocation(exp.account_type === 'bank' ? 'bank' : 'cash');
+            setEdNotes(exp.description || '');
+            setEdPersonId('');
+            setEdInterest('');
+            setEdAccountId('');
+            setEdPurpose('');
+            return;
+        }
+
+        const raw = act.rawTx;
+        if (!raw) return;
+
+        setEdPersonId(raw.person_id || '');
+        setEdLocation(raw.storage_location === 'bank' ? 'bank' : 'cash');
+        setEdAccountId(raw.account_id || '');
+        setEdNotes(raw.notes || '');
+        setEdTitle('');
+        setEdCategory('');
+
+        if (raw.transaction_type === 'money_received' && raw.holding_id) {
+            const h = holdings.find((item) => item.id === raw.holding_id);
+            setEdPurpose(h?.purpose || '');
+            setEdInterest('');
+        } else if (raw.transaction_type === 'money_borrowed' && raw.loan_id) {
+            const l = loans.find((item) => item.id === raw.loan_id);
+            setEdPurpose(l?.purpose || '');
+            setEdInterest('');
+        } else if (raw.transaction_type === 'loan_repayment' && raw.repayment_id) {
+            const r = repayments.find((item) => item.id === raw.repayment_id);
+            setEdInterest(r ? String(Number(r.interest_paid || 0)) : '0');
+            setEdPurpose('');
+        } else {
+            setEdPurpose('');
+            setEdInterest('');
+        }
+    };
+
+    const handleSaveEditActivity = async (e: FormEvent) => {
+        e.preventDefault();
+        if (!editingActivity || savingEdit) return;
+        setEdError('');
+
+        const parsedAmt = Number(edAmount);
+        const parsedInt = edInterest.trim() ? Number(edInterest) : 0;
+
+        if (editingActivity.txType === 'loan_repayment') {
+            if (!Number.isFinite(parsedAmt) || parsedAmt < 0 || !Number.isFinite(parsedInt) || parsedInt < 0 || parsedAmt + parsedInt <= 0) {
+                setEdError('Enter a valid positive principal and/or interest payment.');
+                return;
+            }
+        } else if (!Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+            setEdError('Amount must be greater than zero.');
+            return;
+        }
+
+        if (!edDate) {
+            setEdError('Date is required.');
+            return;
+        }
+
+        setSavingEdit(true);
+        const bankAcctId =
+            edLocation === 'bank'
+                ? edAccountId || accounts.find((a) => a.account_type === 'bank')?.id || null
+                : accounts.find((a) => a.account_type === 'cash')?.id || null;
+
+        const isMoneyHeldType =
+            editingActivity.txType === 'money_received' ||
+            editingActivity.txType === 'money_returned' ||
+            editingActivity.txType === 'cash_to_bank' ||
+            editingActivity.txType === 'bank_to_cash';
+
+        const res = await editCustodyTransaction({
+            transactionId: editingActivity.originalId,
+            sourceKind: editingActivity.sourceKind,
+            personId: edPersonId || null,
+            amount: parsedAmt,
+            interestPaid:
+                editingActivity.txType === 'loan_repayment' ? parsedInt : undefined,
+            date: edDate,
+            storageLocation:
+                editingActivity.txType === 'cash_to_bank' ||
+                editingActivity.txType === 'bank_to_cash'
+                    ? undefined
+                    : edLocation,
+            accountId: isMoneyHeldType ? null : bankAcctId,
+            purpose:
+                editingActivity.txType === 'money_received' ||
+                editingActivity.txType === 'money_borrowed'
+                    ? edPurpose
+                    : null,
+            notes: edNotes,
+            title:
+                editingActivity.sourceKind === 'spendly_borrowed' ? edTitle : null,
+            category:
+                editingActivity.sourceKind === 'spendly_borrowed' ? edCategory : null,
+        });
+        setSavingEdit(false);
+
+        if (res.error) {
+            setEdError(res.error);
+            return;
+        }
+
+        setEditingActivity(null);
+        refreshAll('Updated transaction and recalculated balances atomically.');
+    };
+
+    const handleConfirmDeleteActivity = async (e: FormEvent) => {
+        e.preventDefault();
+        if (!deletingActivity || deletingTx) return;
+        setDeleteError('');
+        setDeletingTx(true);
+
+        const res = await deleteCustodyTransaction(
+            deletingActivity.originalId,
+            deletingActivity.sourceKind,
+            deleteReason
+        );
+        setDeletingTx(false);
+
+        if (res.error) {
+            setDeleteError(res.error);
+            return;
+        }
+
+        setDeletingActivity(null);
+        setDeleteReason('');
+        refreshAll('Transaction deleted and all affected balances updated.');
     };
 
     return (
@@ -727,7 +897,7 @@ export default function Custody() {
                             <section className="sp-two-col">
                                 <article className="dash-card">
                                     <div className="dash-card-head">
-                                        <h3>Money Held — Cash &amp; Bank Split</h3>
+                                        <h3>Money Held — Separate Custody Balance</h3>
                                         <button
                                             type="button"
                                             className="dash-link-btn"
@@ -757,8 +927,14 @@ export default function Custody() {
 
                                         <div className="dash-stat-list">
                                             <div>
+                                                <span>Total Money Held for Others</span>
+                                                <strong className="warn">
+                                                    {formatCurrency(overview.totalMoneyHeld)}
+                                                </strong>
+                                            </div>
+                                            <div>
                                                 <span className="cs-dot-label">
-                                                    <Banknote size={14} /> Held for Others (Cash)
+                                                    <Banknote size={14} /> Cash Held for Others
                                                 </span>
                                                 <strong>
                                                     {formatCurrency(overview.cashHeld)} (
@@ -767,7 +943,7 @@ export default function Custody() {
                                             </div>
                                             <div>
                                                 <span className="cs-dot-label">
-                                                    <Landmark size={14} /> Held for Others (Bank)
+                                                    <Landmark size={14} /> Bank Held for Others
                                                 </span>
                                                 <strong>
                                                     {formatCurrency(overview.bankHeld)} (
@@ -775,17 +951,22 @@ export default function Custody() {
                                                 </strong>
                                             </div>
                                             <div>
-                                                <span>Physical Cash vs Custody Held</span>
-                                                <strong>
-                                                    {formatCurrency(physicalCash)} vs{' '}
-                                                    {formatCurrency(overview.cashHeld)}
+                                                <span>Amount Returned</span>
+                                                <strong className="income">
+                                                    {formatCurrency(overview.totalReturned)}
                                                 </strong>
                                             </div>
                                             <div>
-                                                <span>Physical Bank vs Custody Held</span>
+                                                <span>Remaining Amount to Return</span>
+                                                <strong className="warn">
+                                                    {formatCurrency(overview.totalMoneyHeld)}
+                                                </strong>
+                                            </div>
+                                            <div>
+                                                <span>Personal Cash / Bank (Separate)</span>
                                                 <strong>
-                                                    {formatCurrency(physicalBank)} vs{' '}
-                                                    {formatCurrency(overview.bankHeld)}
+                                                    {formatCurrency(physicalCash)} /{' '}
+                                                    {formatCurrency(physicalBank)}
                                                 </strong>
                                             </div>
                                         </div>
@@ -826,13 +1007,13 @@ export default function Custody() {
                                             </strong>
                                         </div>
                                         <div>
-                                            <span>Available to Spend (Excl. Custody Held)</span>
+                                            <span>Available to Spend (Personal + Borrowed)</span>
                                             <strong className="income">
                                                 {formatCurrency(dashSummary.availableToSpend)}
                                             </strong>
                                         </div>
                                         <div>
-                                            <span>Net Personal Money (After Held &amp; Debt)</span>
+                                            <span>Net Personal Money (After Debt)</span>
                                             <strong
                                                 className={
                                                     dashSummary.netPersonalMoney < 0
@@ -1363,7 +1544,6 @@ export default function Custody() {
                                 key={preselectPersonId ?? 'default-held'}
                                 userId={userId}
                                 people={people}
-                                accounts={accounts}
                                 tablesMissing={tablesMissing}
                                 preselectedPersonId={preselectPersonId}
                                 onPersonCreated={(p) =>
@@ -1434,7 +1614,6 @@ export default function Custody() {
                                 key={`${preselectPersonId ?? 'any'}-${preselectHoldingId ?? 'any'}`}
                                 people={people}
                                 openHoldings={openHoldings}
-                                accounts={accounts}
                                 tablesMissing={tablesMissing}
                                 preselectedPersonId={preselectPersonId}
                                 preselectedHoldingId={preselectHoldingId}
@@ -1451,7 +1630,6 @@ export default function Custody() {
 
                             <CustodyTransferCard
                                 openHoldings={openHoldings}
-                                accounts={accounts}
                                 totalCustodyCash={overview.cashHeld}
                                 totalCustodyBank={overview.bankHeld}
                                 tablesMissing={tablesMissing}
@@ -1492,17 +1670,85 @@ export default function Custody() {
 
                     {/* TAB 7: TRANSACTION HISTORY */}
                     {activeTab === 'history' && (
-                        <CustodyTransactionsView
-                            activities={unifiedActivities}
-                            people={people}
-                            onViewTx={(tx) => setViewingTx(tx)}
-                            onRequestReverse={(tx) => {
-                                setReversingTx(tx);
-                                setReverseReason('');
-                                setReverseError('');
-                                setReverseIdemKey(generateIdempotencyKey());
-                            }}
-                        />
+                        <div className="sp-analytics-stack">
+                            <CustodyTransactionsView
+                                activities={unifiedActivities}
+                                people={people}
+                                onViewTx={(tx) => setViewingTx(tx)}
+                                onEditActivity={openEditActivity}
+                                onDeleteActivity={(act) => {
+                                    setDeletingActivity(act);
+                                    setDeleteReason('');
+                                    setDeleteError('');
+                                }}
+                                onRequestReverse={(tx) => {
+                                    setReversingTx(tx);
+                                    setReverseReason('');
+                                    setReverseError('');
+                                    setReverseIdemKey(generateIdempotencyKey());
+                                }}
+                            />
+
+                            {auditLogs.length > 0 && (
+                                <section className="dash-card">
+                                    <div className="dash-card-head">
+                                        <span className="dash-icon-title">
+                                            <History size={16} />
+                                            <h3>Recent Corrections &amp; Deletions Audit Trail</h3>
+                                        </span>
+                                        <small>{auditLogs.length} recent record(s)</small>
+                                    </div>
+                                    <div className="dash-table-wrap">
+                                        <table className="dash-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>Action</th>
+                                                    <th>Entry Type</th>
+                                                    <th>Tx Ref</th>
+                                                    <th>Reason / Details</th>
+                                                    <th>Timestamp</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {auditLogs.slice(0, 12).map((log) => (
+                                                    <tr key={log.id}>
+                                                        <td>
+                                                            <span
+                                                                className={`cs-status-pill ${
+                                                                    log.action === 'delete'
+                                                                        ? 'overdue'
+                                                                        : log.action === 'edit'
+                                                                          ? 'partially_returned'
+                                                                          : 'reversed'
+                                                                }`}
+                                                            >
+                                                                {log.action.toUpperCase()}
+                                                            </span>
+                                                        </td>
+                                                        <td>{log.entity_type.replace(/_/g, ' ')}</td>
+                                                        <td>
+                                                            <code className="cs-id-chip">
+                                                                {log.transaction_id
+                                                                    .slice(0, 8)
+                                                                    .toUpperCase()}
+                                                            </code>
+                                                        </td>
+                                                        <td className="sp-desc-cell">
+                                                            {log.reason || 'Recorded correction'}
+                                                        </td>
+                                                        <td>
+                                                            {formatShortDate(
+                                                                log.created_at.slice(0, 10)
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </section>
+                            )}
+                        </div>
                     )}
 
                     {/* TAB 8: REPORTS */}
@@ -1893,7 +2139,6 @@ export default function Custody() {
                         <CustodyTransferCard
                             key={transferModalHoldingId ?? 'pool'}
                             openHoldings={openHoldings}
-                            accounts={accounts}
                             totalCustodyCash={overview.cashHeld}
                             totalCustodyBank={overview.bankHeld}
                             tablesMissing={tablesMissing}
@@ -2020,6 +2265,253 @@ export default function Custody() {
                                 >
                                     <RotateCcw size={14} />
                                     <span>{reversing ? 'Reversing...' : 'Confirm Reversal'}</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* MODAL: EDIT TRANSACTION */}
+            {editingActivity && (
+                <div
+                    className="cal-modal-backdrop"
+                    onClick={() => setEditingActivity(null)}
+                >
+                    <div
+                        className="cal-modal sp-modal"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="cal-modal-head">
+                            <div>
+                                <h3>Edit {editingActivity.typeLabel}</h3>
+                                <small>
+                                    {editingActivity.personName} • Updates balances and recalculates
+                                    outstanding totals atomically
+                                </small>
+                            </div>
+                            <button
+                                type="button"
+                                className="cal-close-btn"
+                                onClick={() => setEditingActivity(null)}
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <form className="sp-form" onSubmit={handleSaveEditActivity}>
+                            {editingActivity.sourceKind === 'spendly_borrowed' && (
+                                <div className="sp-form-grid">
+                                    <label>
+                                        Expense Title *
+                                        <input
+                                            type="text"
+                                            value={edTitle}
+                                            onChange={(e) => setEdTitle(e.target.value)}
+                                            required
+                                        />
+                                    </label>
+                                    <label>
+                                        Category *
+                                        <input
+                                            type="text"
+                                            value={edCategory}
+                                            onChange={(e) => setEdCategory(e.target.value)}
+                                            required
+                                        />
+                                    </label>
+                                </div>
+                            )}
+
+                            {(editingActivity.txType === 'money_received' ||
+                                editingActivity.txType === 'money_borrowed') && (
+                                <label>
+                                    {editingActivity.txType === 'money_borrowed'
+                                        ? 'Lender / Person *'
+                                        : 'Person *'}
+                                    <select
+                                        value={edPersonId}
+                                        onChange={(e) => setEdPersonId(e.target.value)}
+                                        required
+                                    >
+                                        {people.map((p) => (
+                                            <option key={p.id} value={p.id}>
+                                                {p.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            )}
+
+                            <div className="sp-form-grid">
+                                <label>
+                                    {editingActivity.txType === 'loan_repayment'
+                                        ? 'Principal Repayment (₹) *'
+                                        : 'Amount (₹) *'}
+                                    <input
+                                        type="number"
+                                        min={
+                                            editingActivity.txType === 'loan_repayment'
+                                                ? '0'
+                                                : '0.01'
+                                        }
+                                        step="0.01"
+                                        value={edAmount}
+                                        onChange={(e) => setEdAmount(e.target.value)}
+                                        required
+                                    />
+                                </label>
+
+                                {editingActivity.txType === 'loan_repayment' && (
+                                    <label>
+                                        Interest Paid (Optional, ₹)
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            value={edInterest}
+                                            onChange={(e) => setEdInterest(e.target.value)}
+                                        />
+                                    </label>
+                                )}
+
+                                <label>
+                                    Date *
+                                    <input
+                                        type="date"
+                                        value={edDate}
+                                        onChange={(e) => setEdDate(e.target.value)}
+                                        required
+                                    />
+                                </label>
+
+                                {editingActivity.txType !== 'cash_to_bank' &&
+                                    editingActivity.txType !== 'bank_to_cash' && (
+                                        <label>
+                                            {editingActivity.txType === 'money_received' ||
+                                            editingActivity.txType === 'money_returned'
+                                                ? 'Custody Location *'
+                                                : 'Account *'}
+                                            <select
+                                                value={edLocation}
+                                                onChange={(e) =>
+                                                    setEdLocation(e.target.value as AccountKind)
+                                                }
+                                            >
+                                                <option value="cash">Cash</option>
+                                                <option value="bank">Bank</option>
+                                            </select>
+                                        </label>
+                                    )}
+                            </div>
+
+                            {(editingActivity.txType === 'money_received' ||
+                                editingActivity.txType === 'money_borrowed') && (
+                                <label>
+                                    Purpose (Optional)
+                                    <input
+                                        type="text"
+                                        value={edPurpose}
+                                        onChange={(e) => setEdPurpose(e.target.value)}
+                                    />
+                                </label>
+                            )}
+
+                            <label>
+                                Notes (Optional)
+                                <textarea
+                                    rows={2}
+                                    value={edNotes}
+                                    onChange={(e) => setEdNotes(e.target.value)}
+                                />
+                            </label>
+
+                            {edError && <div className="sp-alert error">{edError}</div>}
+
+                            <div className="cal-modal-actions">
+                                <button
+                                    type="button"
+                                    className="dash-btn-outline"
+                                    onClick={() => setEditingActivity(null)}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="dash-btn-primary"
+                                    disabled={savingEdit}
+                                >
+                                    <CheckCircle2 size={14} />
+                                    <span>
+                                        {savingEdit ? 'Saving...' : 'Save Changes'}
+                                    </span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* MODAL: DELETE TRANSACTION CONFIRMATION */}
+            {deletingActivity && (
+                <div
+                    className="cal-modal-backdrop"
+                    onClick={() => setDeletingActivity(null)}
+                >
+                    <div
+                        className="cal-modal sp-modal"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="cal-modal-head">
+                            <h3>Delete {deletingActivity.typeLabel}?</h3>
+                            <button
+                                type="button"
+                                className="cal-close-btn"
+                                onClick={() => setDeletingActivity(null)}
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <p className="sp-modal-text">
+                            Deleting this <b>{deletingActivity.typeLabel}</b> of{' '}
+                            <b>{formatCurrency(deletingActivity.amount)}</b> (
+                            {deletingActivity.personName}) will reverse its financial impact, update
+                            all affected balances, and write an audit log entry. Deletion is blocked
+                            automatically if dependent returns, repayments, transfers, or Spendly
+                            expenses exist.
+                        </p>
+
+                        <form className="sp-form" onSubmit={handleConfirmDeleteActivity}>
+                            <label>
+                                Deletion Reason (Optional)
+                                <input
+                                    type="text"
+                                    placeholder="e.g., Duplicate entry or wrong transaction"
+                                    value={deleteReason}
+                                    onChange={(e) => setDeleteReason(e.target.value)}
+                                />
+                            </label>
+
+                            {deleteError && <div className="sp-alert error">{deleteError}</div>}
+
+                            <div className="cal-modal-actions">
+                                <button
+                                    type="button"
+                                    className="dash-btn-outline"
+                                    onClick={() => setDeletingActivity(null)}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="dash-btn-primary cs-danger-btn"
+                                    disabled={deletingTx}
+                                >
+                                    <Trash2 size={14} />
+                                    <span>
+                                        {deletingTx ? 'Deleting...' : 'Confirm Delete'}
+                                    </span>
                                 </button>
                             </div>
                         </form>

@@ -25,13 +25,11 @@ import {
     formatCurrency,
     formatShortDate,
     type AccountKind,
-    type AccountRecord,
 } from '../../utils/financialCalculations';
 
 interface CustodyReceiveFormProps {
     userId: string;
     people: CustodyPersonRow[];
-    accounts: AccountRecord[];
     tablesMissing: boolean;
     preselectedPersonId?: string;
     onSuccess: (message: string) => void;
@@ -41,7 +39,6 @@ interface CustodyReceiveFormProps {
 export function CustodyReceiveForm({
     userId,
     people,
-    accounts,
     tablesMissing,
     preselectedPersonId,
     onSuccess,
@@ -51,14 +48,6 @@ export function CustodyReceiveForm({
         () => people.filter((p) => !p.is_archived),
         [people]
     );
-    const bankAccounts = useMemo(
-        () => accounts.filter((a) => a.account_type === 'bank'),
-        [accounts]
-    );
-    const cashAccounts = useMemo(
-        () => accounts.filter((a) => a.account_type === 'cash'),
-        [accounts]
-    );
 
     const [personId, setPersonId] = useState(preselectedPersonId || '');
     const [amount, setAmount] = useState('');
@@ -66,7 +55,6 @@ export function CustodyReceiveForm({
         new Date().toISOString().slice(0, 10)
     );
     const [storageLocation, setStorageLocation] = useState<AccountKind>('cash');
-    const [bankAccountId, setBankAccountId] = useState(bankAccounts[0]?.id ?? '');
     const [purpose, setPurpose] = useState('');
     const [expectedReturnDate, setExpectedReturnDate] = useState('');
     const [notes, setNotes] = useState('');
@@ -90,15 +78,6 @@ export function CustodyReceiveForm({
         return activePeople[0]?.id ?? '';
     }, [personId, preselectedPersonId, activePeople]);
 
-    const effectiveBankAccountId = useMemo(() => {
-        if (bankAccountId && bankAccounts.some((b) => b.id === bankAccountId)) {
-            return bankAccountId;
-        }
-        return bankAccounts[0]?.id ?? '';
-    }, [bankAccountId, bankAccounts]);
-
-    const cashBal = cashAccounts.reduce((s, a) => s + Number(a.balance || 0), 0);
-    const bankBal = bankAccounts.reduce((s, a) => s + Number(a.balance || 0), 0);
     const parsedAmt = Number(amount);
     const validAmt = Number.isFinite(parsedAmt) && parsedAmt > 0 ? parsedAmt : 0;
 
@@ -169,10 +148,7 @@ export function CustodyReceiveForm({
             amount: validAmt,
             receivedDate,
             storageLocation,
-            accountId:
-                storageLocation === 'bank'
-                    ? effectiveBankAccountId || null
-                    : cashAccounts[0]?.id || null,
+            accountId: null,
             purpose,
             expectedReturnDate,
             notes,
@@ -198,9 +174,9 @@ export function CustodyReceiveForm({
         onSuccess(
             res.duplicate
                 ? 'Duplicate request prevented — custody receipt already recorded.'
-                : `Recorded ${formatCurrency(validAmt)} custody receipt from ${personName} in ${
+                : `Recorded ${formatCurrency(validAmt)} custody receipt from ${personName} in Custody ${
                       storageLocation === 'cash' ? 'Cash' : 'Bank'
-                  }.`
+                  }. Personal balances remain unchanged.`
         );
     };
 
@@ -210,8 +186,8 @@ export function CustodyReceiveForm({
                 <div>
                     <h3>Receive Money Held for Others</h3>
                     <small>
-                        Increases physical Cash/Bank &amp; Custody liability without affecting
-                        personal Income or Savings
+                        Maintains a completely separate Custody balance — never changes your
+                        personal Cash, Bank, Available Money, Income, or Savings
                     </small>
                 </div>
             </div>
@@ -306,52 +282,26 @@ export function CustodyReceiveForm({
                     </label>
 
                     <label>
-                        Storage Location *
+                        Custody Storage Location *
                         <select
                             value={storageLocation}
                             onChange={(e) =>
                                 setStorageLocation(e.target.value as AccountKind)
                             }
                         >
-                            <option value="cash">
-                                Cash Wallet (Current: {formatCurrency(cashBal)})
-                            </option>
-                            <option value="bank">
-                                Bank Account (Current: {formatCurrency(bankBal)})
-                            </option>
+                            <option value="cash">Custody Cash (Separate Balance)</option>
+                            <option value="bank">Custody Bank (Separate Balance)</option>
                         </select>
                     </label>
 
-                    {storageLocation === 'bank' ? (
-                        <label>
-                            Destination Account *
-                            <select
-                                value={effectiveBankAccountId}
-                                onChange={(e) => setBankAccountId(e.target.value)}
-                            >
-                                {bankAccounts.length === 0 ? (
-                                    <option value="">
-                                        Primary Bank Account (auto-initialized)
-                                    </option>
-                                ) : (
-                                    bankAccounts.map((acc) => (
-                                        <option key={acc.id} value={acc.id}>
-                                            Bank Account — {formatCurrency(Number(acc.balance || 0))}
-                                        </option>
-                                    ))
-                                )}
-                            </select>
-                        </label>
-                    ) : (
-                        <label>
-                            Expected Return Date (Optional)
-                            <input
-                                type="date"
-                                value={expectedReturnDate}
-                                onChange={(e) => setExpectedReturnDate(e.target.value)}
-                            />
-                        </label>
-                    )}
+                    <label>
+                        Expected Return Date (Optional)
+                        <input
+                            type="date"
+                            value={expectedReturnDate}
+                            onChange={(e) => setExpectedReturnDate(e.target.value)}
+                        />
+                    </label>
 
                     <label>
                         Purpose (Optional)
@@ -362,17 +312,6 @@ export function CustodyReceiveForm({
                             onChange={(e) => setPurpose(e.target.value)}
                         />
                     </label>
-
-                    {storageLocation === 'bank' && (
-                        <label>
-                            Expected Return Date (Optional)
-                            <input
-                                type="date"
-                                value={expectedReturnDate}
-                                onChange={(e) => setExpectedReturnDate(e.target.value)}
-                            />
-                        </label>
-                    )}
                 </div>
 
                 <label>
@@ -435,18 +374,17 @@ export function CustodyReceiveForm({
                     </div>
                     <div className="cs-impact-grid">
                         <span>
-                            Physical {storageLocation === 'cash' ? 'Cash' : 'Bank'}:{' '}
-                            <strong className="income">+{formatCurrency(validAmt)}</strong>
+                            Custody {storageLocation === 'cash' ? 'Cash' : 'Bank'} Held:{' '}
+                            <strong className="warn">+{formatCurrency(validAmt)}</strong>
                         </span>
                         <span>
-                            Custody Liability:{' '}
-                            <strong className="warn">+{formatCurrency(validAmt)}</strong>
+                            Personal Cash &amp; Bank: <strong>Unchanged</strong>
                         </span>
                         <span>
                             Personal Income &amp; Savings: <strong>Unchanged</strong>
                         </span>
                         <span>
-                            Personal Available Balance: <strong>Unchanged</strong>
+                            Dashboard Available Money: <strong>Unchanged</strong>
                         </span>
                     </div>
                 </div>
@@ -467,7 +405,6 @@ export function CustodyReceiveForm({
 interface CustodyReturnFormProps {
     people: CustodyPersonRow[];
     openHoldings: EnrichedCustodyHolding[];
-    accounts: AccountRecord[];
     tablesMissing: boolean;
     preselectedPersonId?: string;
     preselectedHoldingId?: string;
@@ -478,7 +415,6 @@ interface CustodyReturnFormProps {
 export function CustodyReturnForm({
     people,
     openHoldings,
-    accounts,
     tablesMissing,
     preselectedPersonId,
     preselectedHoldingId,
@@ -489,15 +425,6 @@ export function CustodyReturnForm({
         const idsWithOpen = new Set(openHoldings.map((h) => h.person_id));
         return people.filter((p) => idsWithOpen.has(p.id));
     }, [people, openHoldings]);
-
-    const bankAccounts = useMemo(
-        () => accounts.filter((a) => a.account_type === 'bank'),
-        [accounts]
-    );
-    const cashAccounts = useMemo(
-        () => accounts.filter((a) => a.account_type === 'cash'),
-        [accounts]
-    );
 
     const [personId, setPersonId] = useState(preselectedPersonId || '');
     const effectivePersonId = useMemo(() => {
@@ -537,14 +464,6 @@ export function CustodyReturnForm({
             ? 'bank'
             : 'cash');
 
-    const [bankAccountId, setBankAccountId] = useState(bankAccounts[0]?.id ?? '');
-    const effectiveBankAccountId = useMemo(() => {
-        if (bankAccountId && bankAccounts.some((b) => b.id === bankAccountId)) {
-            return bankAccountId;
-        }
-        return bankAccounts[0]?.id ?? '';
-    }, [bankAccountId, bankAccounts]);
-
     const [notes, setNotes] = useState('');
     const [idemKey, setIdemKey] = useState(() => generateIdempotencyKey());
     const [submitting, setSubmitting] = useState(false);
@@ -556,9 +475,6 @@ export function CustodyReturnForm({
             ? Number(selectedHolding.cash_held || 0)
             : Number(selectedHolding.bank_held || 0)
         : 0;
-    const physicalLocBalance = (
-        storageLocation === 'cash' ? cashAccounts : bankAccounts
-    ).reduce((s, a) => s + Number(a.balance || 0), 0);
 
     const parsedReturn = Number(returnAmount);
     const validReturn =
@@ -571,7 +487,7 @@ export function CustodyReturnForm({
 
         if (tablesMissing) {
             setError(
-                'Custody database tables are not created yet. Run supabase/migrations/20261219_create_custody_tables.sql first.'
+                'Custody database tables are not created yet. Run the Custody SQL migration in Supabase SQL Editor first.'
             );
             return;
         }
@@ -591,17 +507,9 @@ export function CustodyReturnForm({
         }
         if (validReturn > holdingLocAvailable) {
             setError(
-                `Only ${formatCurrency(holdingLocAvailable)} is held in ${
+                `Only ${formatCurrency(holdingLocAvailable)} is held in Custody ${
                     storageLocation === 'cash' ? 'Cash' : 'Bank'
-                } on this holding. Switch return method or transfer Cash ↔ Bank first.`
-            );
-            return;
-        }
-        if (validReturn > physicalLocBalance) {
-            setError(
-                `Insufficient physical ${
-                    storageLocation === 'cash' ? 'Cash' : 'Bank'
-                } account balance (${formatCurrency(physicalLocBalance)} available).`
+                } on this holding. Switch return method or transfer Custody Cash ↔ Bank first.`
             );
             return;
         }
@@ -613,10 +521,7 @@ export function CustodyReturnForm({
             amount: validReturn,
             returnDate,
             storageLocation,
-            accountId:
-                storageLocation === 'bank'
-                    ? effectiveBankAccountId || null
-                    : cashAccounts[0]?.id || null,
+            accountId: null,
             notes,
             idempotencyKey: idemKey,
         });
@@ -645,8 +550,8 @@ export function CustodyReturnForm({
                 <div>
                     <h3>Return Custody Money</h3>
                     <small>
-                        Supports full or partial return — updates Cash/Bank and reduces custody
-                        liability without recording an expense
+                        Supports full or partial return from your separate Custody balance — never
+                        deducts personal Cash/Bank or records an expense
                     </small>
                 </div>
             </div>
@@ -779,35 +684,15 @@ export function CustodyReturnForm({
                                 }
                             >
                                 <option value="cash">
-                                    Cash Wallet (Holding Cash:{' '}
+                                    Custody Cash (Held:{' '}
                                     {formatCurrency(Number(selectedHolding?.cash_held ?? 0))})
                                 </option>
                                 <option value="bank">
-                                    Bank Account (Holding Bank:{' '}
+                                    Custody Bank (Held:{' '}
                                     {formatCurrency(Number(selectedHolding?.bank_held ?? 0))})
                                 </option>
                             </select>
                         </label>
-
-                        {storageLocation === 'bank' && (
-                            <label>
-                                Source Bank Account *
-                                <select
-                                    value={effectiveBankAccountId}
-                                    onChange={(e) => setBankAccountId(e.target.value)}
-                                >
-                                    {bankAccounts.length === 0 ? (
-                                        <option value="">Primary Bank Account</option>
-                                    ) : (
-                                        bankAccounts.map((acc) => (
-                                            <option key={acc.id} value={acc.id}>
-                                                Bank Account — {formatCurrency(Number(acc.balance || 0))}
-                                            </option>
-                                        ))
-                                    )}
-                                </select>
-                            </label>
-                        )}
                     </div>
 
                     {selectedHolding && validReturn > holdingLocAvailable && (
@@ -848,18 +733,17 @@ export function CustodyReturnForm({
                         </div>
                         <div className="cs-impact-grid">
                             <span>
-                                Returning Now:{' '}
+                                Returning From Custody:{' '}
                                 <strong className="expense">−{formatCurrency(validReturn)}</strong>
                             </span>
                             <span>
-                                Remaining Balance: <strong>{formatCurrency(remainingAfter)}</strong>
+                                Remaining to Return: <strong>{formatCurrency(remainingAfter)}</strong>
                             </span>
                             <span>
-                                Ordinary Expense: <strong>Not Created</strong>
+                                Personal Cash &amp; Bank: <strong>Unchanged</strong>
                             </span>
                             <span>
-                                Account Deducted:{' '}
-                                <strong>{storageLocation === 'cash' ? 'Cash' : 'Bank'}</strong>
+                                Personal Expenses: <strong>Not Created</strong>
                             </span>
                         </div>
                     </div>
@@ -886,7 +770,6 @@ export function CustodyReturnForm({
 
 interface CustodyTransferCardProps {
     openHoldings: EnrichedCustodyHolding[];
-    accounts: AccountRecord[];
     totalCustodyCash: number;
     totalCustodyBank: number;
     tablesMissing: boolean;
@@ -896,7 +779,6 @@ interface CustodyTransferCardProps {
 
 export function CustodyTransferCard({
     openHoldings,
-    accounts,
     totalCustodyCash,
     totalCustodyBank,
     tablesMissing,
@@ -917,8 +799,6 @@ export function CustodyTransferCard({
     const effectiveHoldingId =
         holdingId && openHoldings.some((h) => h.id === holdingId) ? holdingId : '';
 
-    const cashAccount = accounts.find((a) => a.account_type === 'cash');
-    const bankAccount = accounts.find((a) => a.account_type === 'bank');
     const selectedHolding = openHoldings.find((h) => h.id === effectiveHoldingId) ?? null;
 
     const maxCustodyMovable = selectedHolding
@@ -928,11 +808,6 @@ export function CustodyTransferCard({
         : direction === 'cash_to_bank'
           ? totalCustodyCash
           : totalCustodyBank;
-
-    const physicalSourceBal =
-        direction === 'cash_to_bank'
-            ? Number(cashAccount?.balance || 0)
-            : Number(bankAccount?.balance || 0);
 
     const parsedAmt = Number(amount);
     const validAmt = Number.isFinite(parsedAmt) && parsedAmt > 0 ? parsedAmt : 0;
@@ -948,7 +823,7 @@ export function CustodyTransferCard({
 
         if (tablesMissing) {
             setError(
-                'Custody database tables are not created yet. Run supabase/migrations/20261219_create_custody_tables.sql first.'
+                'Custody database tables are not created yet. Run the Custody SQL migration in Supabase SQL Editor first.'
             );
             return;
         }
@@ -964,14 +839,6 @@ export function CustodyTransferCard({
             );
             return;
         }
-        if (validAmt > physicalSourceBal) {
-            setError(
-                `Physical ${
-                    direction === 'cash_to_bank' ? 'Cash' : 'Bank'
-                } account balance (${formatCurrency(physicalSourceBal)}) is insufficient.`
-            );
-            return;
-        }
 
         setSubmitting(true);
         const res = await transferCustodyFunds({
@@ -979,8 +846,7 @@ export function CustodyTransferCard({
             amount: validAmt,
             transferDate,
             holdingId: effectiveHoldingId || null,
-            targetAccountId:
-                direction === 'cash_to_bank' ? bankAccount?.id ?? null : cashAccount?.id ?? null,
+            targetAccountId: null,
             notes,
             idempotencyKey: idemKey,
         });
@@ -1009,8 +875,8 @@ export function CustodyTransferCard({
                 <div>
                     <h3>Transfer Custody Cash ↔ Bank</h3>
                     <small>
-                        Reallocate held money between Cash and Bank — Total Custody, Income &amp;
-                        Expenses stay unchanged
+                        Reallocate Custody funds between Custody Cash and Custody Bank — Personal
+                        Cash, Bank, Income &amp; Expenses stay unchanged
                     </small>
                 </div>
             </div>

@@ -57,6 +57,17 @@
     padding: 0;
 }
 
+:root .dash-btn-primary.cs-danger-btn {
+    background: #DC5252;
+    border-color: #DC5252;
+    color: #FFFFFF;
+}
+
+:root .dash-btn-primary.cs-danger-btn:hover {
+    background: #B91C1C;
+    border-color: #B91C1C;
+}
+
 .cs-confirm-check {
     display: flex;
     align-items: flex-start;

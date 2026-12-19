@@ -4,10 +4,12 @@ import {
     Download,
     Eye,
     Paperclip,
+    Pencil,
     Printer,
     RotateCcw,
     Search,
     ShoppingBag,
+    Trash2,
     Undo2,
     User,
     Wallet,
@@ -733,6 +735,8 @@ interface CustodyTransactionsViewProps {
     activities: UnifiedCustodyActivity[];
     people: CustodyPersonRow[];
     onViewTx: (tx: CustodyTransactionRow) => void;
+    onEditActivity: (activity: UnifiedCustodyActivity) => void;
+    onDeleteActivity: (activity: UnifiedCustodyActivity) => void;
     onRequestReverse: (tx: CustodyTransactionRow) => void;
 }
 
@@ -740,6 +744,8 @@ export function CustodyTransactionsView({
     activities,
     people,
     onViewTx,
+    onEditActivity,
+    onDeleteActivity,
     onRequestReverse,
 }: CustodyTransactionsViewProps) {
     const [search, setSearch] = useState('');
@@ -909,6 +915,15 @@ export function CustodyTransactionsView({
                                         a.txType === 'borrowed_spending' ||
                                         a.txType === 'interest_payment';
                                     const raw = a.rawTx;
+                                    const canEdit =
+                                        !a.isReversed &&
+                                        a.txType !== 'reversal' &&
+                                        a.txType !== 'adjustment' &&
+                                        a.txType !== 'interest_payment';
+                                    const canDelete =
+                                        !a.isReversed &&
+                                        a.txType !== 'reversal' &&
+                                        a.txType !== 'adjustment';
                                     const canReverse =
                                         Boolean(raw) &&
                                         !a.isReversed &&
@@ -961,10 +976,28 @@ export function CustodyTransactionsView({
                                                             <Eye size={13} />
                                                         </button>
                                                     )}
+                                                    {canEdit && (
+                                                        <button
+                                                            type="button"
+                                                            title="Edit Transaction"
+                                                            onClick={() => onEditActivity(a)}
+                                                        >
+                                                            <Pencil size={13} />
+                                                        </button>
+                                                    )}
+                                                    {canDelete && (
+                                                        <button
+                                                            type="button"
+                                                            title="Delete Transaction"
+                                                            onClick={() => onDeleteActivity(a)}
+                                                        >
+                                                            <Trash2 size={13} />
+                                                        </button>
+                                                    )}
                                                     {raw && canReverse && (
                                                         <button
                                                             type="button"
-                                                            title="Reverse Transaction"
+                                                            title="Reverse Transaction (Keep Audit Entry)"
                                                             onClick={() => onRequestReverse(raw)}
                                                         >
                                                             <RotateCcw size={13} />
@@ -982,6 +1015,15 @@ export function CustodyTransactionsView({
                     <div className="cs-mobile-cards">
                         {paged.map((a) => {
                             const raw = a.rawTx;
+                            const canEdit =
+                                !a.isReversed &&
+                                a.txType !== 'reversal' &&
+                                a.txType !== 'adjustment' &&
+                                a.txType !== 'interest_payment';
+                            const canDelete =
+                                !a.isReversed &&
+                                a.txType !== 'reversal' &&
+                                a.txType !== 'adjustment';
                             const canReverse =
                                 Boolean(raw) &&
                                 !a.isReversed &&
@@ -1020,6 +1062,24 @@ export function CustodyTransactionsView({
                                                     onClick={() => onViewTx(raw)}
                                                 >
                                                     Details
+                                                </button>
+                                            )}
+                                            {canEdit && (
+                                                <button
+                                                    type="button"
+                                                    className="dash-btn-outline sp-sm-btn"
+                                                    onClick={() => onEditActivity(a)}
+                                                >
+                                                    Edit
+                                                </button>
+                                            )}
+                                            {canDelete && (
+                                                <button
+                                                    type="button"
+                                                    className="dash-btn-outline sp-sm-btn"
+                                                    onClick={() => onDeleteActivity(a)}
+                                                >
+                                                    Delete
                                                 </button>
                                             )}
                                             {raw && canReverse && (
