@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
     Activity,
     AlertCircle,
+    ArrowLeftRight,
     ArrowUpRight,
     Banknote,
     CalendarClock,
@@ -157,6 +158,10 @@ export default function Dashboard() {
         }
         if (nav === 'saveora') {
             navigate('/saveora');
+            return;
+        }
+        if (nav === 'convert') {
+            navigate('/convert');
             return;
         }
         if (nav === 'reports') {
@@ -321,6 +326,14 @@ export default function Dashboard() {
                                 >
                                     <Plus size={15} />
                                     <span>Add Savings</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    className="dash-btn-outline"
+                                    onClick={() => handleSelectNav('convert')}
+                                >
+                                    <ArrowLeftRight size={15} />
+                                    <span>Account ↔ Cash</span>
                                 </button>
                             </div>
                         </section>

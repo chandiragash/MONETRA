@@ -272,6 +272,10 @@ export default function Saveora() {
             navigate('/inflow');
             return;
         }
+        if (nav === 'convert') {
+            navigate('/convert');
+            return;
+        }
         if (nav === 'reports') {
             navigate('/reports');
             return;

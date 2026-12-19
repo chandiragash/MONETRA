@@ -265,6 +265,10 @@ export default function FinancialCalendar() {
             navigate('/saveora');
             return;
         }
+        if (nav === 'convert') {
+            navigate('/convert');
+            return;
+        }
         if (nav === 'reports') {
             navigate('/reports');
             return;

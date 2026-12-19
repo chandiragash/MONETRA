@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
     ArrowDownLeft,
+    ArrowLeftRight,
     BarChart3,
     CalendarDays,
     ChevronUp,
@@ -47,6 +48,8 @@ function renderNavIcon(id: NavSection) {
             return <ArrowDownLeft {...iconProps} />;
         case 'saveora':
             return <PiggyBank {...iconProps} />;
+        case 'convert':
+            return <ArrowLeftRight {...iconProps} />;
         case 'calendar':
             return <CalendarDays {...iconProps} />;
         case 'reports':

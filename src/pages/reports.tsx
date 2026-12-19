@@ -197,6 +197,7 @@ export default function Reports() {
         else if (nav === 'lendly') navigate('/lendly');
         else if (nav === 'inflow') navigate('/inflow');
         else if (nav === 'saveora') navigate('/saveora');
+        else if (nav === 'convert') navigate('/convert');
         else if (nav === 'settings') navigate('/settings');
         else navigate('/dashboard', { state: { section: nav } });
     };
@@ -823,6 +824,9 @@ export default function Reports() {
                                             <option value="Savings Withdrawal">
                                                 Savings Withdrawal
                                             </option>
+                                            <option value="Internal Transfer">
+                                                Internal Transfer
+                                            </option>
                                             <option value="Other Receipts">Other Receipts</option>
                                         </select>
 
@@ -842,6 +846,9 @@ export default function Reports() {
                                             <option value="Lendly">Lendly</option>
                                             <option value="Borrowing">Borrowing</option>
                                             <option value="Saveora">Saveora</option>
+                                            <option value="Account Converter">
+                                                Account Converter
+                                            </option>
                                         </select>
 
                                         <select

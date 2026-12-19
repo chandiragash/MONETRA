@@ -4,6 +4,7 @@ export type NavSection =
     | 'lendly'
     | 'inflow'
     | 'saveora'
+    | 'convert'
     | 'calendar'
     | 'reports'
     | 'settings';
@@ -60,6 +61,13 @@ export const NAV_ITEMS: NavItemConfig[] = [
         description: 'Manage reserved savings and track your savings goals.',
         group: 'FINANCIAL MANAGEMENT',
         route: '/saveora',
+    },
+    {
+        id: 'convert',
+        label: 'Account ↔ Cash',
+        description: 'Convert balances between Account (Bank) and Cash Wallet with audit history.',
+        group: 'FINANCIAL MANAGEMENT',
+        route: '/convert',
     },
     {
         id: 'reports',

@@ -13,7 +13,8 @@ export type SourceModule =
     | 'Inflow'
     | 'Lendly'
     | 'Borrowing'
-    | 'Saveora';
+    | 'Saveora'
+    | 'Account Converter';
 
 export type UnifiedTxType =
     | 'Income'
@@ -24,6 +25,7 @@ export type UnifiedTxType =
     | 'Borrowing Repayment'
     | 'Savings Contribution'
     | 'Savings Withdrawal'
+    | 'Internal Transfer'
     | 'Other Receipts';
 
 export interface UnifiedReportTransaction {
@@ -179,6 +181,11 @@ export function buildUnifiedTransactions(
                 sourceModule = 'Saveora';
                 transactionType = 'Savings Withdrawal';
                 openRoute = '/saveora';
+                break;
+            case 'transfer':
+                sourceModule = 'Account Converter';
+                transactionType = 'Internal Transfer';
+                openRoute = '/convert';
                 break;
             default:
                 sourceModule = 'Inflow';

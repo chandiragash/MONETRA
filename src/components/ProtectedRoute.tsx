@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
 import { supabase } from '../services/supabase';
+import { isInitialPreloaderVisible } from '../utils/preloader';
 
 interface ProtectedRouteProps {
     children: ReactNode;
@@ -38,6 +39,9 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
     }, []);
 
     if (checking) {
+        if (isInitialPreloaderVisible()) {
+            return <div style={{ minHeight: '100vh', background: '#080D1B' }} />;
+        }
         return (
             <div
                 style={{
@@ -45,10 +49,10 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    background: '#F5F7FA',
-                    color: '#101828',
-                    fontFamily: 'Arial, sans-serif',
-                    fontSize: '15px',
+                    background: '#F4F7FB',
+                    color: '#101827',
+                    fontFamily: 'Inter, system-ui, sans-serif',
+                    fontSize: '14px',
                     fontWeight: 600,
                 }}
             >

@@ -19,9 +19,225 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
+  <style>
+    html, body {
+      background-color: #080D1B;
+    }
+
+    #monetra-preloader {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background:
+        radial-gradient(circle at 50% 44%, rgba(23, 111, 136, 0.24) 0%, rgba(56, 189, 248, 0.08) 30%, #080D1B 68%),
+        #080D1B;
+      color: #F8FAFC;
+      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      opacity: 1;
+      visibility: visible;
+      transform: scale(1);
+      transition: opacity 0.42s ease, transform 0.42s ease, visibility 0.42s ease;
+    }
+
+    #monetra-preloader.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(1.015);
+      pointer-events: none;
+    }
+
+    .mp-orbit-stage {
+      position: relative;
+      width: 112px;
+      height: 112px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 22px;
+    }
+
+    .mp-ambient-halo {
+      position: absolute;
+      inset: 6px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.26) 0%, rgba(23, 111, 136, 0.1) 52%, transparent 74%);
+      filter: blur(10px);
+      animation: mpHaloPulse 2.4s ease-in-out infinite;
+    }
+
+    .mp-constellation {
+      position: relative;
+      width: 88px;
+      height: 88px;
+      overflow: visible;
+      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.45));
+    }
+
+    .mp-ring-a {
+      transform-origin: 50px 50px;
+      animation: mpSpinCW 2.4s linear infinite;
+    }
+
+    .mp-ring-b {
+      transform-origin: 50px 50px;
+      animation: mpSpinCCW 3.2s linear infinite;
+    }
+
+    .mp-node-pulse {
+      animation: mpNodeGlow 1.6s ease-in-out infinite alternate;
+    }
+
+    .mp-brand-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 6px;
+    }
+
+    .mp-brand-title {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 0.24em;
+      padding-left: 0.24em;
+      color: #FFFFFF;
+      text-shadow: 0 0 22px rgba(56, 189, 248, 0.35);
+    }
+
+    .mp-brand-tagline {
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      color: #93C5FD;
+    }
+
+    .mp-loading-caption {
+      margin-top: 10px;
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: rgba(148, 163, 184, 0.78);
+    }
+
+    @keyframes mpSpinCW {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes mpSpinCCW {
+      from { transform: rotate(360deg); }
+      to { transform: rotate(0deg); }
+    }
+
+    @keyframes mpHaloPulse {
+      0%, 100% { opacity: 0.75; transform: scale(0.95); }
+      50% { opacity: 1; transform: scale(1.06); }
+    }
+
+    @keyframes mpNodeGlow {
+      from { opacity: 0.78; }
+      to { opacity: 1; }
+    }
+
+    @media (max-width: 640px) {
+      .mp-orbit-stage {
+        width: 96px;
+        height: 96px;
+        margin-bottom: 18px;
+      }
+
+      .mp-constellation {
+        width: 76px;
+        height: 76px;
+      }
+
+      .mp-brand-title {
+        font-size: 19px;
+      }
+
+      .mp-brand-tagline {
+        font-size: 11px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .mp-ring-a,
+      .mp-ring-b,
+      .mp-ambient-halo,
+      .mp-node-pulse {
+        animation: none !important;
+      }
+    }
+  </style>
 </head>
 
 <body>
+  <div id="monetra-preloader" role="status" aria-label="Loading MONETRA">
+    <div class="mp-orbit-stage">
+      <div class="mp-ambient-halo" aria-hidden="true"></div>
+      <svg class="mp-constellation" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+        <defs>
+          <filter id="mpNodeBlur" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="2.1" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <linearGradient id="mpFilamentA" x1="15%" y1="15%" x2="85%" y2="85%">
+            <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.85" />
+            <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.45" />
+            <stop offset="100%" stop-color="#5EEAD4" stop-opacity="0.8" />
+          </linearGradient>
+          <linearGradient id="mpFilamentB" x1="85%" y1="15%" x2="15%" y2="85%">
+            <stop offset="0%" stop-color="#F0F9FF" stop-opacity="0.78" />
+            <stop offset="100%" stop-color="#176F88" stop-opacity="0.55" />
+          </linearGradient>
+        </defs>
+
+        <!-- Triangle Set A: Rotating Clockwise -->
+        <g class="mp-ring-a" filter="url(#mpNodeBlur)">
+          <polygon
+            points="50,18 77.7,66 22.3,66"
+            stroke="url(#mpFilamentA)"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+            fill="none"
+          />
+          <circle class="mp-node-pulse" cx="50" cy="18" r="4.2" fill="#F8FAFC" />
+          <circle class="mp-node-pulse" cx="77.7" cy="66" r="4.2" fill="#BAE6FD" />
+          <circle class="mp-node-pulse" cx="22.3" cy="66" r="4.2" fill="#99F6E4" />
+        </g>
+
+        <!-- Triangle Set B: Counter-Rotating Star Nodes -->
+        <g class="mp-ring-b" filter="url(#mpNodeBlur)">
+          <polygon
+            points="50,82 22.3,34 77.7,34"
+            stroke="url(#mpFilamentB)"
+            stroke-width="1.5"
+            stroke-linejoin="round"
+            fill="none"
+          />
+          <circle class="mp-node-pulse" cx="50" cy="82" r="3.9" fill="#E0F2FE" />
+          <circle class="mp-node-pulse" cx="22.3" cy="34" r="3.9" fill="#38BDF8" />
+          <circle class="mp-node-pulse" cx="77.7" cy="34" r="3.9" fill="#F8FAFC" />
+        </g>
+      </svg>
+    </div>
+
+    <div class="mp-brand-stack">
+      <div class="mp-brand-title">MONETRA</div>
+      <div class="mp-brand-tagline">Your Money. Your Control.</div>
+      <div class="mp-loading-caption">loading</div>
+    </div>
+  </div>
+
   <div id="root"></div>
   <script type="module" src="/src/main.tsx"></script>
 </body>

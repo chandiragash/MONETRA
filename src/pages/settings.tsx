@@ -240,6 +240,7 @@ export default function Settings() {
         else if (nav === 'lendly') navigate('/lendly');
         else if (nav === 'inflow') navigate('/inflow');
         else if (nav === 'saveora') navigate('/saveora');
+        else if (nav === 'convert') navigate('/convert');
         else if (nav === 'reports') navigate('/reports');
         else navigate('/dashboard');
     };
