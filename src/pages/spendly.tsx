@@ -32,6 +32,7 @@ import {
     type ExpenseCategoryRecord,
     type ExpenseRecord,
     type RecurringExpenseRecord,
+    type SpendlyBorrowedLoanOption,
 } from '../services/spendlyService';
 import { supabase } from '../services/supabase';
 import {
@@ -100,6 +101,7 @@ export default function Spendly() {
     const [categories, setCategories] = useState<ExpenseCategoryRecord[]>([]);
     const [recurring, setRecurring] = useState<RecurringExpenseRecord[]>([]);
     const [accounts, setAccounts] = useState<AccountRecord[]>([]);
+    const [borrowedLoans, setBorrowedLoans] = useState<SpendlyBorrowedLoanOption[]>([]);
     const [dashDataset, setDashDataset] = useState<DashboardDataset>(EMPTY_DATASET);
 
     // Budget from user metadata (existing MONETRA auth metadata)
@@ -171,6 +173,7 @@ export default function Spendly() {
                 setCategories(spRes.categories);
                 setRecurring(spRes.recurring);
                 setAccounts(spRes.accounts);
+                setBorrowedLoans(spRes.borrowedLoans);
                 setTablesMissing(spRes.tablesMissing);
             }
             setDashDataset(dashRes.dataset);
@@ -1028,6 +1031,11 @@ export default function Spendly() {
                                                     <tr key={exp.id}>
                                                         <td className="tx-name">
                                                             <div>{exp.title}</div>
+                                                            {exp.funding_source === 'borrowed' && (
+                                                                <span className="sp-fallback-pill">
+                                                                    Borrowed Funds
+                                                                </span>
+                                                            )}
                                                             {Number(exp.savings_deducted ?? 0) >
                                                                 0 && (
                                                                 <span className="sp-fallback-pill">
@@ -1137,6 +1145,7 @@ export default function Spendly() {
                             userId={userId}
                             categories={categories}
                             accounts={accounts}
+                            borrowedLoans={borrowedLoans}
                             availableToSpend={dashSummary.availableToSpend}
                             reservedSavings={dashSummary.reservedSavings}
                             editingExpense={editingExpense}

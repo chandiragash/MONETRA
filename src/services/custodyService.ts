@@ -8,9 +8,20 @@ export type CustodyHoldingStatus =
     | 'overdue'
     | 'reversed';
 
+export type CustodyLoanStatus =
+    | 'active'
+    | 'partially_repaid'
+    | 'fully_repaid'
+    | 'overdue'
+    | 'reversed';
+
 export type CustodyTxType =
     | 'money_received'
     | 'money_returned'
+    | 'money_borrowed'
+    | 'borrowed_spending'
+    | 'loan_repayment'
+    | 'interest_payment'
     | 'cash_to_bank'
     | 'bank_to_cash'
     | 'adjustment'
@@ -49,9 +60,64 @@ export interface CustodyHoldingRow {
     status: CustodyHoldingStatus;
     destination_account_id: string | null;
     notes: string | null;
+    receipt_path?: string | null;
     idempotency_key: string | null;
     created_at: string;
     updated_at: string;
+}
+
+export interface CustodyLoanRow {
+    id: string;
+    user_id: string;
+    person_id: string;
+    principal_amount: number;
+    repaid_amount: number;
+    amount_spent: number;
+    interest_rate: number | null;
+    explicit_interest_due: number;
+    interest_paid: number;
+    borrowed_date: string;
+    expected_repayment_date: string | null;
+    storage_location: AccountKind;
+    account_id: string | null;
+    purpose: string | null;
+    notes: string | null;
+    attachment_path: string | null;
+    status: CustodyLoanStatus;
+    idempotency_key: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface CustodyRepaymentRow {
+    id: string;
+    user_id: string;
+    loan_id: string;
+    person_id: string;
+    principal_paid: number;
+    interest_paid: number;
+    repayment_date: string;
+    payment_method: AccountKind;
+    account_id: string | null;
+    linked_interest_tx_id: string | null;
+    notes: string | null;
+    is_reversed: boolean;
+    idempotency_key: string;
+    created_at: string;
+}
+
+export interface CustodyBorrowedExpenseRow {
+    id: string;
+    user_id: string;
+    title: string;
+    category: string;
+    amount: number;
+    payment_method: string;
+    account_type: AccountKind | null;
+    transaction_date: string;
+    description: string | null;
+    custody_loan_id: string | null;
+    funding_source: 'borrowed' | string;
 }
 
 export interface CustodyTransactionRow {
@@ -59,6 +125,8 @@ export interface CustodyTransactionRow {
     user_id: string;
     person_id: string | null;
     holding_id: string | null;
+    loan_id?: string | null;
+    repayment_id?: string | null;
     transaction_type: CustodyTxType;
     amount: number;
     storage_location: CustodyStorageLocation;
@@ -90,6 +158,7 @@ export interface ReceiveCustodyMoneyInput {
     purpose?: string;
     expectedReturnDate?: string;
     notes?: string;
+    receiptPath?: string | null;
     idempotencyKey: string;
 }
 
@@ -104,6 +173,34 @@ export interface ReturnCustodyMoneyInput {
     idempotencyKey: string;
 }
 
+export interface BorrowCustodyMoneyInput {
+    personId: string;
+    amount: number;
+    borrowedDate: string;
+    storageLocation: AccountKind;
+    accountId?: string | null;
+    interestRate?: number | null;
+    explicitInterestDue?: number;
+    expectedRepaymentDate?: string;
+    purpose?: string;
+    notes?: string;
+    attachmentPath?: string | null;
+    idempotencyKey: string;
+}
+
+export interface RepayCustodyLoanInput {
+    personId: string;
+    loanId: string;
+    principalPaid: number;
+    interestPaid?: number;
+    addExplicitInterest?: number;
+    repaymentDate: string;
+    paymentMethod: AccountKind;
+    accountId?: string | null;
+    notes?: string;
+    idempotencyKey: string;
+}
+
 export interface TransferCustodyFundsInput {
     direction: 'cash_to_bank' | 'bank_to_cash';
     amount: number;
@@ -113,6 +210,10 @@ export interface TransferCustodyFundsInput {
     notes?: string;
     idempotencyKey: string;
 }
+
+const ATTACHMENT_BUCKET = 'custody-attachments';
+const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+const MAX_BYTES = 5 * 1024 * 1024;
 
 function isMissingRelation(error: { code?: string; message?: string } | null): boolean {
     if (!error) return false;
@@ -155,7 +256,22 @@ export function deriveCustodyHoldingStatus(h: CustodyHoldingRow): CustodyHolding
     return 'active';
 }
 
-export function getCustodyStatusLabel(status: CustodyHoldingStatus): string {
+export function deriveCustodyLoanStatus(loan: CustodyLoanRow): CustodyLoanStatus {
+    if (loan.status === 'reversed') return 'reversed';
+    const principal = Number(loan.principal_amount || 0);
+    const repaid = Number(loan.repaid_amount || 0);
+    const outstanding = Math.max(0, principal - repaid);
+    if (outstanding <= 0) return 'fully_repaid';
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (loan.expected_repayment_date && loan.expected_repayment_date < todayIso) {
+        return 'overdue';
+    }
+    if (repaid > 0) return 'partially_repaid';
+    return 'active';
+}
+
+export function getCustodyStatusLabel(status: CustodyHoldingStatus | CustodyLoanStatus): string {
     switch (status) {
         case 'active':
             return 'Active';
@@ -163,6 +279,10 @@ export function getCustodyStatusLabel(status: CustodyHoldingStatus): string {
             return 'Partially Returned';
         case 'fully_returned':
             return 'Fully Returned';
+        case 'partially_repaid':
+            return 'Partially Repaid';
+        case 'fully_repaid':
+            return 'Fully Repaid';
         case 'overdue':
             return 'Overdue';
         case 'reversed':
@@ -175,9 +295,17 @@ export function getCustodyStatusLabel(status: CustodyHoldingStatus): string {
 export function getCustodyTxTypeLabel(type: CustodyTxType): string {
     switch (type) {
         case 'money_received':
-            return 'Money Received';
+            return 'Money Received for Safekeeping';
         case 'money_returned':
-            return 'Money Returned';
+            return 'Money Returned to Owner';
+        case 'money_borrowed':
+            return 'Money Borrowed';
+        case 'borrowed_spending':
+            return 'Borrowed Money Spending';
+        case 'loan_repayment':
+            return 'Loan Repayment';
+        case 'interest_payment':
+            return 'Interest Payment';
         case 'cash_to_bank':
             return 'Cash to Bank Transfer';
         case 'bank_to_cash':
@@ -206,52 +334,128 @@ export function getCustodyStorageLabel(loc: CustodyStorageLocation): string {
     }
 }
 
+export async function uploadCustodyAttachment(
+    userId: string,
+    file: File
+): Promise<{ path: string | null; error: string | null }> {
+    if (!ALLOWED_TYPES.has(file.type)) {
+        return { path: null, error: 'Attachment must be JPG, PNG, WebP, or PDF.' };
+    }
+    if (file.size > MAX_BYTES) {
+        return { path: null, error: 'Attachment exceeds the 5 MB limit.' };
+    }
+
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const objectPath = `${userId}/${Date.now()}-${safeName}`;
+
+    const { error } = await supabase.storage
+        .from(ATTACHMENT_BUCKET)
+        .upload(objectPath, file, { upsert: false });
+
+    if (error) {
+        return { path: null, error: `Attachment upload failed: ${error.message}` };
+    }
+    return { path: objectPath, error: null };
+}
+
+export async function getCustodyAttachmentSignedUrl(path: string): Promise<string | null> {
+    if (!path) return null;
+    const { data, error } = await supabase.storage
+        .from(ATTACHMENT_BUCKET)
+        .createSignedUrl(path, 300);
+    if (error || !data?.signedUrl) return null;
+    return data.signedUrl;
+}
+
 export async function fetchCustodyData(userId: string): Promise<{
     people: CustodyPersonRow[];
     holdings: CustodyHoldingRow[];
+    loans: CustodyLoanRow[];
+    repayments: CustodyRepaymentRow[];
+    borrowedExpenses: CustodyBorrowedExpenseRow[];
     transactions: CustodyTransactionRow[];
     accounts: AccountRecord[];
     tablesMissing: boolean;
     error: string | null;
 }> {
-    const [peopleRes, holdingsRes, txRes, accRes] = await Promise.all([
-        supabase
-            .from('custody_people')
-            .select('*')
-            .eq('user_id', userId)
-            .order('name', { ascending: true }),
-        supabase
-            .from('custody_holdings')
-            .select('*')
-            .eq('user_id', userId)
-            .order('received_date', { ascending: false })
-            .order('created_at', { ascending: false }),
-        supabase
-            .from('custody_transactions')
-            .select('*')
-            .eq('user_id', userId)
-            .order('transaction_date', { ascending: false })
-            .order('created_at', { ascending: false }),
-        supabase.from('accounts').select('*').eq('user_id', userId),
-    ]);
+    const [peopleRes, holdingsRes, loansRes, repRes, txRes, spendRes, accRes] =
+        await Promise.all([
+            supabase
+                .from('custody_people')
+                .select('*')
+                .eq('user_id', userId)
+                .order('name', { ascending: true }),
+            supabase
+                .from('custody_holdings')
+                .select('*')
+                .eq('user_id', userId)
+                .order('received_date', { ascending: false })
+                .order('created_at', { ascending: false }),
+            supabase
+                .from('custody_loans')
+                .select('*')
+                .eq('user_id', userId)
+                .order('borrowed_date', { ascending: false })
+                .order('created_at', { ascending: false }),
+            supabase
+                .from('custody_repayments')
+                .select('*')
+                .eq('user_id', userId)
+                .order('repayment_date', { ascending: false }),
+            supabase
+                .from('custody_transactions')
+                .select('*')
+                .eq('user_id', userId)
+                .order('transaction_date', { ascending: false })
+                .order('created_at', { ascending: false }),
+            supabase
+                .from('transactions')
+                .select('*')
+                .eq('user_id', userId)
+                .eq('type', 'expense')
+                .eq('funding_source', 'borrowed')
+                .order('transaction_date', { ascending: false }),
+            supabase.from('accounts').select('*').eq('user_id', userId),
+        ]);
 
     const peopleMissing = isMissingRelation(peopleRes.error);
     const holdingsMissing = isMissingRelation(holdingsRes.error);
+    const loansMissing = isMissingRelation(loansRes.error);
+    const repMissing = isMissingRelation(repRes.error);
     const txMissing = isMissingRelation(txRes.error);
+    const spendColMissing =
+        Boolean(spendRes.error) &&
+        (spendRes.error?.code === '42703' ||
+            (spendRes.error?.message || '').toLowerCase().includes('funding_source'));
     const accMissing = isMissingRelation(accRes.error);
 
-    const tablesMissing = peopleMissing || holdingsMissing || txMissing;
+    const tablesMissing =
+        peopleMissing ||
+        holdingsMissing ||
+        loansMissing ||
+        repMissing ||
+        txMissing ||
+        spendColMissing;
 
     const firstError =
         (!peopleMissing ? peopleRes.error?.message : null) ||
         (!holdingsMissing ? holdingsRes.error?.message : null) ||
+        (!loansMissing ? loansRes.error?.message : null) ||
+        (!repMissing ? repRes.error?.message : null) ||
         (!txMissing ? txRes.error?.message : null) ||
+        (!spendColMissing && !isMissingRelation(spendRes.error) ? spendRes.error?.message : null) ||
         (!accMissing ? accRes.error?.message : null) ||
         null;
 
     return {
         people: peopleMissing ? [] : ((peopleRes.data as CustodyPersonRow[]) ?? []),
         holdings: holdingsMissing ? [] : ((holdingsRes.data as CustodyHoldingRow[]) ?? []),
+        loans: loansMissing ? [] : ((loansRes.data as CustodyLoanRow[]) ?? []),
+        repayments: repMissing ? [] : ((repRes.data as CustodyRepaymentRow[]) ?? []),
+        borrowedExpenses:
+            spendColMissing || isMissingRelation(spendRes.error)
+                ? []
+                : ((spendRes.data as CustodyBorrowedExpenseRow[]) ?? []),
         transactions: txMissing ? [] : ((txRes.data as CustodyTransactionRow[]) ?? []),
         accounts: accMissing ? [] : ((accRes.data as AccountRecord[]) ?? []),
         tablesMissing,
@@ -285,7 +489,7 @@ export async function createCustodyPerson(
         return {
             person: null,
             error: isMissingRelation(error)
-                ? 'Custody tables are not created in Supabase yet. Run supabase/migrations/20261219_create_custody_tables.sql first.'
+                ? 'Custody tables are not created yet. Run the Custody SQL migrations in Supabase first.'
                 : error.message,
         };
     }
@@ -365,6 +569,7 @@ export async function receiveCustodyMoney(
         p_purpose: input.purpose?.trim() || null,
         p_expected_return_date: input.expectedReturnDate || null,
         p_notes: input.notes?.trim() || null,
+        p_receipt_path: input.receiptPath ?? null,
         p_idempotency_key: input.idempotencyKey,
     });
 
@@ -375,7 +580,7 @@ export async function receiveCustodyMoney(
             transaction: null,
             tablesMissing: isMissingRelation(error),
             error: isMissingRelation(error)
-                ? 'Custody RPC functions are missing in Supabase. Run supabase/migrations/20261219_create_custody_tables.sql in Supabase SQL Editor.'
+                ? 'Run supabase/migrations/20261219_upgrade_custody_borrowing_and_integrations.sql in Supabase SQL Editor.'
                 : error.message,
         };
     }
@@ -433,7 +638,7 @@ export async function returnCustodyMoney(
             transaction: null,
             tablesMissing: isMissingRelation(error),
             error: isMissingRelation(error)
-                ? 'Custody RPC functions are missing in Supabase. Run supabase/migrations/20261219_create_custody_tables.sql in Supabase SQL Editor.'
+                ? 'Custody RPC functions are missing in Supabase. Run the Custody SQL migrations in Supabase SQL Editor.'
                 : error.message,
         };
     }
@@ -448,6 +653,134 @@ export async function returnCustodyMoney(
         duplicate: Boolean(payload?.duplicate),
         holding: payload?.holding ?? null,
         transaction: payload?.transaction ?? null,
+        tablesMissing: false,
+        error: null,
+    };
+}
+
+export async function borrowCustodyMoney(
+    input: BorrowCustodyMoneyInput
+): Promise<{
+    duplicate: boolean;
+    loan: CustodyLoanRow | null;
+    transaction: CustodyTransactionRow | null;
+    tablesMissing: boolean;
+    error: string | null;
+}> {
+    const amount = Math.round(input.amount * 100) / 100;
+    if (!Number.isFinite(amount) || amount <= 0) {
+        return {
+            duplicate: false,
+            loan: null,
+            transaction: null,
+            tablesMissing: false,
+            error: 'Borrowed amount must be greater than zero.',
+        };
+    }
+
+    const { data, error } = await supabase.rpc('custody_borrow_money', {
+        p_person_id: input.personId,
+        p_amount: amount,
+        p_borrowed_date: input.borrowedDate,
+        p_storage_location: input.storageLocation,
+        p_account_id: input.accountId || null,
+        p_interest_rate:
+            input.interestRate != null && Number.isFinite(input.interestRate)
+                ? input.interestRate
+                : null,
+        p_explicit_interest_due: Math.max(0, Number(input.explicitInterestDue ?? 0)),
+        p_expected_repayment_date: input.expectedRepaymentDate || null,
+        p_purpose: input.purpose?.trim() || null,
+        p_notes: input.notes?.trim() || null,
+        p_attachment_path: input.attachmentPath ?? null,
+        p_idempotency_key: input.idempotencyKey,
+    });
+
+    if (error) {
+        return {
+            duplicate: false,
+            loan: null,
+            transaction: null,
+            tablesMissing: isMissingRelation(error),
+            error: isMissingRelation(error)
+                ? 'Run supabase/migrations/20261219_upgrade_custody_borrowing_and_integrations.sql in Supabase SQL Editor.'
+                : error.message,
+        };
+    }
+
+    const payload = data as {
+        duplicate?: boolean;
+        loan?: CustodyLoanRow;
+        transaction?: CustodyTransactionRow;
+    } | null;
+
+    return {
+        duplicate: Boolean(payload?.duplicate),
+        loan: payload?.loan ?? null,
+        transaction: payload?.transaction ?? null,
+        tablesMissing: false,
+        error: null,
+    };
+}
+
+export async function repayCustodyLoan(
+    input: RepayCustodyLoanInput
+): Promise<{
+    duplicate: boolean;
+    loan: CustodyLoanRow | null;
+    repayment: CustodyRepaymentRow | null;
+    tablesMissing: boolean;
+    error: string | null;
+}> {
+    const principal = Math.round(Math.max(0, input.principalPaid) * 100) / 100;
+    const interest = Math.round(Math.max(0, input.interestPaid ?? 0) * 100) / 100;
+    const addInterest = Math.round(Math.max(0, input.addExplicitInterest ?? 0) * 100) / 100;
+
+    if (principal + interest <= 0) {
+        return {
+            duplicate: false,
+            loan: null,
+            repayment: null,
+            tablesMissing: false,
+            error: 'Total repayment (principal + interest) must be greater than zero.',
+        };
+    }
+
+    const { data, error } = await supabase.rpc('custody_repay_loan', {
+        p_person_id: input.personId,
+        p_loan_id: input.loanId,
+        p_principal_paid: principal,
+        p_interest_paid: interest,
+        p_add_explicit_interest: addInterest,
+        p_repayment_date: input.repaymentDate,
+        p_payment_method: input.paymentMethod,
+        p_account_id: input.accountId || null,
+        p_notes: input.notes?.trim() || null,
+        p_idempotency_key: input.idempotencyKey,
+    });
+
+    if (error) {
+        return {
+            duplicate: false,
+            loan: null,
+            repayment: null,
+            tablesMissing: isMissingRelation(error),
+            error: isMissingRelation(error)
+                ? 'Run supabase/migrations/20261219_upgrade_custody_borrowing_and_integrations.sql in Supabase SQL Editor.'
+                : error.message,
+        };
+    }
+
+    const payload = data as {
+        duplicate?: boolean;
+        loan?: CustodyLoanRow;
+        repayment?: CustodyRepaymentRow;
+    } | null;
+
+    return {
+        duplicate: Boolean(payload?.duplicate),
+        loan: payload?.loan ?? null,
+        repayment: payload?.repayment ?? null,
         tablesMissing: false,
         error: null,
     };
@@ -503,7 +836,7 @@ export async function transferCustodyFunds(
             transaction: null,
             tablesMissing: isMissingRelation(error),
             error: isMissingRelation(error)
-                ? 'Custody transfer RPCs are missing in Supabase. Run supabase/migrations/20261219_create_custody_tables.sql in Supabase SQL Editor.'
+                ? 'Custody transfer RPCs are missing in Supabase. Run the Custody SQL migrations first.'
                 : error.message,
         };
     }
@@ -542,7 +875,7 @@ export async function reverseCustodyTransaction(
             duplicate: false,
             transaction: null,
             error: isMissingRelation(error)
-                ? 'Custody reversal RPC is missing in Supabase. Run supabase/migrations/20261219_create_custody_tables.sql in Supabase SQL Editor.'
+                ? 'Custody reversal RPC is missing in Supabase.'
                 : error.message,
         };
     }

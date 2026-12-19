@@ -70,6 +70,7 @@ const EMPTY_RAW: ReportsRawData = {
     lendingRepayments: [],
     savingsTransactions: [],
     custodyPeople: [],
+    custodyLoans: [],
     custodyTransactions: [],
 };
 
@@ -827,12 +828,14 @@ export default function Reports() {
                                             <option value="Savings Withdrawal">
                                                 Savings Withdrawal
                                             </option>
-                                            <option value="Custody Received">
-                                                Custody Received
+                                            <option value="Money Received for Safekeeping">
+                                                Money Received for Safekeeping
                                             </option>
-                                            <option value="Custody Returned">
-                                                Custody Returned
+                                            <option value="Money Returned to Owner">
+                                                Money Returned to Owner
                                             </option>
+                                            <option value="Money Borrowed">Money Borrowed</option>
+                                            <option value="Loan Repayment">Loan Repayment</option>
                                             <option value="Custody Transfer">
                                                 Custody Transfer
                                             </option>

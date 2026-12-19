@@ -2,6 +2,7 @@ import { supabase } from './supabase';
 import type {
     AccountRecord,
     CustodyHoldingRecord,
+    CustodyLoanRecord,
     DashboardDataset,
     LendingRecord,
     SavingsGoalRecord,
@@ -42,14 +43,23 @@ export async function fetchDashboardDataset(userId: string): Promise<{
     dataset: DashboardDataset;
     error: string | null;
 }> {
-    const [accountsRes, transactionsRes, lendingsRes, goalsRes, custodyRes] =
-        await Promise.all([
-            fetchUserTable<AccountRecord>('accounts', userId),
-            fetchUserTable<TransactionRecord>('transactions', userId),
-            fetchUserTable<LendingRecord>('lending_records', userId),
-            fetchUserTable<SavingsGoalRecord>('savings_goals', userId),
-            fetchUserTable<CustodyHoldingRecord>('custody_holdings', userId),
-        ]);
+    const [
+        accountsRes,
+        transactionsRes,
+        lendingsRes,
+        goalsRes,
+        custodyRes,
+        loansRes,
+        custPeopleRes,
+    ] = await Promise.all([
+        fetchUserTable<AccountRecord>('accounts', userId),
+        fetchUserTable<TransactionRecord>('transactions', userId),
+        fetchUserTable<LendingRecord>('lending_records', userId),
+        fetchUserTable<SavingsGoalRecord>('savings_goals', userId),
+        fetchUserTable<CustodyHoldingRecord>('custody_holdings', userId),
+        fetchUserTable<CustodyLoanRecord>('custody_loans', userId),
+        fetchUserTable<{ id: string; name: string }>('custody_people', userId),
+    ]);
 
     const firstError =
         accountsRes.error ||
@@ -57,7 +67,11 @@ export async function fetchDashboardDataset(userId: string): Promise<{
         lendingsRes.error ||
         goalsRes.error ||
         custodyRes.error ||
+        loansRes.error ||
+        custPeopleRes.error ||
         null;
+
+    const peopleMap = new Map(custPeopleRes.rows.map((p) => [p.id, p.name]));
 
     return {
         dataset: {
@@ -65,7 +79,14 @@ export async function fetchDashboardDataset(userId: string): Promise<{
             transactions: transactionsRes.rows,
             lendings: lendingsRes.rows,
             savingsGoals: goalsRes.rows,
-            custodyHoldings: custodyRes.rows,
+            custodyHoldings: custodyRes.rows.map((h) => ({
+                ...h,
+                person_name: peopleMap.get(h.person_id),
+            })),
+            custodyLoans: loansRes.rows.map((l) => ({
+                ...l,
+                person_name: peopleMap.get(l.person_id),
+            })),
         },
         error: firstError,
     };

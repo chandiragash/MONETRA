@@ -961,6 +961,28 @@
     gap: 12px;
 }
 
+.dash-custody-metrics.five {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.dash-custody-metric.borrowed {
+    background: #FEF2F2;
+    border-color: #FECACA;
+}
+
+.dash-custody-metric.borrowed strong {
+    color: #DC5252;
+}
+
+.dash-custody-metric.net {
+    background: #DDF5F2;
+    border-color: #99E2D8;
+}
+
+.dash-custody-metric.net strong {
+    color: #0F4C5C;
+}
+
 .dash-custody-metric {
     padding: 12px 14px;
     border: 1px solid #DCE4EE;
@@ -998,8 +1020,15 @@
     color: #64748B;
 }
 
+@media (max-width: 1180px) {
+    .dash-custody-metrics.five {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 767px) {
-    .dash-custody-metrics {
+    .dash-custody-metrics,
+    .dash-custody-metrics.five {
         grid-template-columns: minmax(0, 1fr);
     }
 }

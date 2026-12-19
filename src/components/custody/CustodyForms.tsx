@@ -1,12 +1,15 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
     ArrowLeftRight,
     Banknote,
     CheckCircle2,
+    FileText,
     Info,
     Landmark,
+    Paperclip,
     Plus,
     ShieldAlert,
+    Trash2,
 } from 'lucide-react';
 import {
     createCustodyPerson,
@@ -14,6 +17,7 @@ import {
     receiveCustodyMoney,
     returnCustodyMoney,
     transferCustodyFunds,
+    uploadCustodyAttachment,
     type CustodyPersonRow,
 } from '../../services/custodyService';
 import type { EnrichedCustodyHolding } from '../../utils/custodyAnalytics';
@@ -66,6 +70,8 @@ export function CustodyReceiveForm({
     const [purpose, setPurpose] = useState('');
     const [expectedReturnDate, setExpectedReturnDate] = useState('');
     const [notes, setNotes] = useState('');
+    const [receiptFile, setReceiptFile] = useState<File | null>(null);
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
     const [idemKey, setIdemKey] = useState(() => generateIdempotencyKey());
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
@@ -125,7 +131,7 @@ export function CustodyReceiveForm({
 
         if (tablesMissing) {
             setError(
-                'Custody database tables are not created yet. Run supabase/migrations/20261219_create_custody_tables.sql in Supabase first.'
+                'Custody database tables are not created yet. Run the Custody migrations in Supabase SQL Editor first.'
             );
             return;
         }
@@ -147,6 +153,17 @@ export function CustodyReceiveForm({
         }
 
         setSubmitting(true);
+        let uploadedPath: string | null = null;
+        if (receiptFile) {
+            const uploadRes = await uploadCustodyAttachment(userId, receiptFile);
+            if (uploadRes.error) {
+                setSubmitting(false);
+                setError(uploadRes.error);
+                return;
+            }
+            uploadedPath = uploadRes.path;
+        }
+
         const res = await receiveCustodyMoney({
             personId: effectivePersonId,
             amount: validAmt,
@@ -159,6 +176,7 @@ export function CustodyReceiveForm({
             purpose,
             expectedReturnDate,
             notes,
+            receiptPath: uploadedPath,
             idempotencyKey: idemKey,
         });
         setSubmitting(false);
@@ -174,6 +192,8 @@ export function CustodyReceiveForm({
         setPurpose('');
         setExpectedReturnDate('');
         setNotes('');
+        setReceiptFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = '';
         setIdemKey(generateIdempotencyKey());
         onSuccess(
             res.duplicate
@@ -364,6 +384,49 @@ export function CustodyReceiveForm({
                         onChange={(e) => setNotes(e.target.value)}
                     />
                 </label>
+
+                <div className="cs-attachment-field">
+                    <span className="cs-attachment-label">
+                        Receipt Attachment (Optional — PNG, JPG, WebP, PDF up to 5 MB)
+                    </span>
+                    <div className="cs-attachment-row">
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,application/pdf"
+                            className="cs-file-input"
+                            onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                                const file = e.target.files?.[0] ?? null;
+                                setReceiptFile(file);
+                            }}
+                        />
+                        <button
+                            type="button"
+                            className="dash-btn-outline sp-sm-btn"
+                            onClick={() => fileInputRef.current?.click()}
+                        >
+                            <Paperclip size={13} />
+                            <span>{receiptFile ? 'Change File' : 'Attach Receipt'}</span>
+                        </button>
+                        {receiptFile && (
+                            <span className="cs-file-chip">
+                                <FileText size={13} />
+                                <span>{receiptFile.name}</span>
+                                <button
+                                    type="button"
+                                    className="cs-file-clear"
+                                    aria-label="Remove attachment"
+                                    onClick={() => {
+                                        setReceiptFile(null);
+                                        if (fileInputRef.current) fileInputRef.current.value = '';
+                                    }}
+                                >
+                                    <Trash2 size={12} />
+                                </button>
+                            </span>
+                        )}
+                    </div>
+                </div>
 
                 <div className="cs-impact-box">
                     <div className="cs-impact-head">

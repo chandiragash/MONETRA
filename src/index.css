@@ -193,10 +193,37 @@ img {
 [data-theme='dark'] .sp-report-item,
 [data-theme='dark'] .ln-person-kpis > div,
 [data-theme='dark'] .sv-detail-kpis > div,
-[data-theme='dark'] .sp-coverage-box {
+[data-theme='dark'] .sp-coverage-box,
+[data-theme='dark'] .cs-quick-person-box,
+[data-theme='dark'] .cs-impact-box,
+[data-theme='dark'] .cs-holding-strip,
+[data-theme='dark'] .cs-people-item,
+[data-theme='dark'] .cs-person-kpis > div,
+[data-theme='dark'] .cs-modal-row,
+[data-theme='dark'] .cs-mobile-card,
+[data-theme='dark'] .cs-file-chip,
+[data-theme='dark'] .cs-id-chip {
   background: #0F172A;
   border-color: #1E293B;
   color: #94A3B8;
+}
+
+[data-theme='dark'] .cs-confirm-check {
+  background: rgba(217, 119, 6, 0.14);
+  border-color: rgba(217, 119, 6, 0.45);
+  color: #FCD34D;
+}
+
+[data-theme='dark'] .cs-person-link,
+[data-theme='dark'] .cs-modal-subhead,
+[data-theme='dark'] .cs-impact-head,
+[data-theme='dark'] .cs-holding-strip strong,
+[data-theme='dark'] .cs-impact-grid strong,
+[data-theme='dark'] .cs-people-item strong,
+[data-theme='dark'] .cs-person-kpis strong,
+[data-theme='dark'] .cs-modal-row strong,
+[data-theme='dark'] .cs-mobile-card strong {
+  color: #F1F5F9;
 }
 
 [data-theme='dark'] .sp-coverage-stats strong {

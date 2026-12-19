@@ -8,6 +8,8 @@ export type CalendarEventType =
     | 'expected_lending_return'
     | 'borrowing_repayment'
     | 'savings_contribution'
+    | 'custody_return'
+    | 'custody_loan_repayment'
     | 'bill_reminder'
     | 'custom_reminder';
 
@@ -26,7 +28,7 @@ export interface CalendarEventRow {
 export interface UnifiedCalendarEvent {
     id: string;
     sourceId: string;
-    source: 'manual' | 'spendly' | 'lendly' | 'inflow' | 'saveora';
+    source: 'manual' | 'spendly' | 'lendly' | 'inflow' | 'saveora' | 'custody';
     title: string;
     description: string | null;
     eventType: CalendarEventType;
@@ -281,6 +283,57 @@ export function buildUnifiedCalendarEvents(
                 eventDate: goal.target_date.slice(0, 10),
                 amount: remaining,
                 isCompleted: Boolean(goal.completed),
+                editable: false,
+            });
+        }
+    }
+
+    // 5. Custody expected collection & loan repayment reminders (read-only, never duplicates)
+    const todayIso = new Date().toISOString().slice(0, 10);
+
+    for (const ch of dataset.custodyHoldings ?? []) {
+        if (ch.status === 'reversed' || ch.status === 'fully_returned') continue;
+        const remaining = Math.max(
+            0,
+            Number(ch.original_amount || 0) - Number(ch.returned_amount || 0)
+        );
+        if (remaining > 0 && ch.expected_return_date) {
+            const dIso = ch.expected_return_date.slice(0, 10);
+            const overdue = dIso < todayIso;
+            unified.push({
+                id: `cust-hold-${ch.id}`,
+                sourceId: ch.id,
+                source: 'custody',
+                title: `${overdue ? 'Overdue Return' : 'Return Held Money'}: ${ch.person_name || 'Owner'}`,
+                description: `${ch.purpose ? `${ch.purpose} • ` : ''}Custody safekeeping remaining`,
+                eventType: 'custody_return',
+                eventDate: dIso,
+                amount: remaining,
+                isCompleted: false,
+                editable: false,
+            });
+        }
+    }
+
+    for (const cl of dataset.custodyLoans ?? []) {
+        if (cl.status === 'reversed' || cl.status === 'fully_repaid') continue;
+        const remaining = Math.max(
+            0,
+            Number(cl.principal_amount || 0) - Number(cl.repaid_amount || 0)
+        );
+        if (remaining > 0 && cl.expected_repayment_date) {
+            const dIso = cl.expected_repayment_date.slice(0, 10);
+            const overdue = dIso < todayIso;
+            unified.push({
+                id: `cust-loan-${cl.id}`,
+                sourceId: cl.id,
+                source: 'custody',
+                title: `${overdue ? 'Overdue Loan' : 'Repay Loan'}: ${cl.person_name || 'Lender'}`,
+                description: `${cl.purpose ? `${cl.purpose} • ` : ''}Borrowed principal outstanding`,
+                eventType: 'custody_loan_repayment',
+                eventDate: dIso,
+                amount: remaining,
+                isCompleted: false,
                 editable: false,
             });
         }

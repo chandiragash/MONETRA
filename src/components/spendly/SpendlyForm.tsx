@@ -8,6 +8,7 @@ import {
     type ExpenseCategoryRecord,
     type ExpenseRecord,
     type PaymentMethodId,
+    type SpendlyBorrowedLoanOption,
 } from '../../services/spendlyService';
 import type { AccountKind, AccountRecord } from '../../utils/financialCalculations';
 import { formatCurrency } from '../../utils/financialCalculations';
@@ -25,6 +26,7 @@ interface SpendlyFormProps {
     userId: string;
     categories: ExpenseCategoryRecord[];
     accounts: AccountRecord[];
+    borrowedLoans?: SpendlyBorrowedLoanOption[];
     availableToSpend: number;
     reservedSavings: number;
     editingExpense: ExpenseRecord | null;
@@ -48,6 +50,7 @@ export default function SpendlyForm({
     userId,
     categories,
     accounts,
+    borrowedLoans = [],
     availableToSpend,
     reservedSavings,
     editingExpense,
@@ -76,6 +79,12 @@ export default function SpendlyForm({
     );
     const [description, setDescription] = useState(editingExpense?.description ?? '');
     const [receiptFile, setReceiptFile] = useState<File | null>(null);
+    const [fundingSource, setFundingSource] = useState<'personal' | 'borrowed'>(
+        editingExpense?.funding_source === 'borrowed' ? 'borrowed' : 'personal'
+    );
+    const [custodyLoanId, setCustodyLoanId] = useState<string>(
+        editingExpense?.custody_loan_id ?? borrowedLoans[0]?.id ?? ''
+    );
     const [clientRequestId, setClientRequestId] = useState<string>(() => generateRequestUuid());
 
     const [submitting, setSubmitting] = useState(false);
@@ -85,25 +94,42 @@ export default function SpendlyForm({
     const bankBal = accounts.find((a) => a.account_type === 'bank')?.balance ?? 0;
     const combinedBalance = Math.max(0, availableToSpend + reservedSavings);
 
+    const selectedBorrowedLoan =
+        borrowedLoans.find((l) => l.id === custodyLoanId) ?? borrowedLoans[0] ?? null;
+    const unspentBorrowedBalance = selectedBorrowedLoan
+        ? Math.max(
+              0,
+              Number(selectedBorrowedLoan.principal_amount || 0) -
+                  Number(selectedBorrowedLoan.amount_spent || 0)
+          )
+        : 0;
+    const usesBorrowedFunds = !editingExpense && fundingSource === 'borrowed';
+
     const parsedAmount = Number(amount);
     const hasPositiveAmount = Number.isFinite(parsedAmount) && parsedAmount > 0;
     const usesAccountFunds = accountType !== 'none';
 
     const previewAvailDeduct =
-        !editingExpense && usesAccountFunds && hasPositiveAmount
+        !editingExpense && !usesBorrowedFunds && usesAccountFunds && hasPositiveAmount
             ? Math.min(parsedAmount, availableToSpend)
             : 0;
     const previewSavingsDeduct =
-        !editingExpense && usesAccountFunds && hasPositiveAmount
+        !editingExpense && !usesBorrowedFunds && usesAccountFunds && hasPositiveAmount
             ? Math.max(0, Math.round((parsedAmount - previewAvailDeduct) * 100) / 100)
             : 0;
     const isInsufficientCombined =
         !editingExpense &&
+        !usesBorrowedFunds &&
         usesAccountFunds &&
         hasPositiveAmount &&
         parsedAmount > combinedBalance;
+    const isInsufficientBorrowed =
+        usesBorrowedFunds &&
+        hasPositiveAmount &&
+        (!selectedBorrowedLoan || parsedAmount > unspentBorrowedBalance);
     const willUseSavingsFallback =
         !editingExpense &&
+        !usesBorrowedFunds &&
         usesAccountFunds &&
         hasPositiveAmount &&
         !isInsufficientCombined &&
@@ -146,6 +172,18 @@ export default function SpendlyForm({
             setError('Payment method is required.');
             return;
         }
+        if (usesBorrowedFunds) {
+            if (!selectedBorrowedLoan) {
+                setError('Select an active borrowed loan record to fund this expense.');
+                return;
+            }
+            if (numAmount > unspentBorrowedBalance) {
+                setError(
+                    `Expense (${formatCurrency(numAmount)}) exceeds remaining unspent borrowed funds (${formatCurrency(unspentBorrowedBalance)}).`
+                );
+                return;
+            }
+        }
         if (isInsufficientCombined) {
             setError(
                 `Insufficient combined balance (${formatCurrency(combinedBalance)}). Cannot cover ${formatCurrency(numAmount)} without partial or negative deduction.`
@@ -177,6 +215,8 @@ export default function SpendlyForm({
                 account_type: accountType === 'none' ? null : accountType,
                 description: description.trim(),
                 receipt_path: receiptPath ?? null,
+                funding_source: usesBorrowedFunds ? ('borrowed' as const) : ('personal' as const),
+                custody_loan_id: usesBorrowedFunds && selectedBorrowedLoan ? selectedBorrowedLoan.id : null,
             };
 
             if (editingExpense) {
@@ -328,6 +368,53 @@ export default function SpendlyForm({
                             <option value="none">No Account Deduction (e.g. Credit Card)</option>
                         </select>
                     </label>
+
+                    {!editingExpense && (
+                        <label>
+                            Funding Source
+                            <select
+                                value={fundingSource}
+                                onChange={(e) =>
+                                    setFundingSource(e.target.value as 'personal' | 'borrowed')
+                                }
+                            >
+                                <option value="personal">Personal Funds</option>
+                                <option value="borrowed">Borrowed Funds (Custody Loan)</option>
+                            </select>
+                        </label>
+                    )}
+
+                    {usesBorrowedFunds && (
+                        <label>
+                            Select Borrowed Loan *
+                            <select
+                                value={selectedBorrowedLoan?.id ?? ''}
+                                onChange={(e) => setCustodyLoanId(e.target.value)}
+                                required
+                            >
+                                {borrowedLoans.length === 0 ? (
+                                    <option value="">
+                                        No unspent borrowed loans available — add one in Custody
+                                    </option>
+                                ) : (
+                                    borrowedLoans.map((loan) => {
+                                        const unspent = Math.max(
+                                            0,
+                                            Number(loan.principal_amount) -
+                                                Number(loan.amount_spent)
+                                        );
+                                        return (
+                                            <option key={loan.id} value={loan.id}>
+                                                {loan.lender_name} — Borrowed{' '}
+                                                {formatCurrency(Number(loan.principal_amount))} •
+                                                Unspent {formatCurrency(unspent)}
+                                            </option>
+                                        );
+                                    })
+                                )}
+                            </select>
+                        </label>
+                    )}
                 </div>
 
                 <label>
@@ -359,7 +446,46 @@ export default function SpendlyForm({
                     </div>
                 </label>
 
-                {!editingExpense && usesAccountFunds && (
+                {!editingExpense && usesBorrowedFunds && (
+                    <div className="sp-coverage-box">
+                        <div className="sp-coverage-stats">
+                            <span>
+                                Funding Mode: <strong>Borrowed Funds</strong>
+                            </span>
+                            {selectedBorrowedLoan && (
+                                <>
+                                    <span>
+                                        Lender: <strong>{selectedBorrowedLoan.lender_name}</strong>
+                                    </span>
+                                    <span>
+                                        Unspent Loan Funds:{' '}
+                                        <strong>{formatCurrency(unspentBorrowedBalance)}</strong>
+                                    </span>
+                                </>
+                            )}
+                        </div>
+                        <div className="sp-fallback-preview">
+                            <Info size={14} style={{ flexShrink: 0 }} />
+                            <span>
+                                Spending borrowed funds reduces your Cash/Bank balance once and tracks
+                                loan utilization without reducing your outstanding debt owed to the
+                                lender.
+                            </span>
+                        </div>
+                        {isInsufficientBorrowed && (
+                            <div className="sp-alert error" style={{ marginTop: 6 }}>
+                                <ShieldAlert
+                                    size={14}
+                                    style={{ verticalAlign: 'middle', marginRight: 6 }}
+                                />
+                                Select a borrowed loan with at least{' '}
+                                {formatCurrency(parsedAmount)} unspent funds.
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {!editingExpense && !usesBorrowedFunds && usesAccountFunds && (
                     <div className="sp-coverage-box">
                         <div className="sp-coverage-stats">
                             <span>

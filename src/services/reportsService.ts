@@ -6,7 +6,11 @@ import {
     type LendingRepaymentRow,
 } from './lendlyService';
 import type { SavingsTransactionRow } from './saveoraService';
-import type { CustodyPersonRow, CustodyTransactionRow } from './custodyService';
+import type {
+    CustodyLoanRow,
+    CustodyPersonRow,
+    CustodyTransactionRow,
+} from './custodyService';
 import type { TransactionRecord } from '../utils/financialCalculations';
 
 export type SourceModule =
@@ -27,8 +31,10 @@ export type UnifiedTxType =
     | 'Borrowing Repayment'
     | 'Savings Contribution'
     | 'Savings Withdrawal'
-    | 'Custody Received'
-    | 'Custody Returned'
+    | 'Money Received for Safekeeping'
+    | 'Money Returned to Owner'
+    | 'Money Borrowed'
+    | 'Loan Repayment'
     | 'Custody Transfer'
     | 'Custody Reversal'
     | 'Custody Adjustment'
@@ -65,6 +71,7 @@ export interface ReportsRawData {
     lendingRepayments: LendingRepaymentRow[];
     savingsTransactions: SavingsTransactionRow[];
     custodyPeople: CustodyPersonRow[];
+    custodyLoans: CustodyLoanRow[];
     custodyTransactions: CustodyTransactionRow[];
 }
 
@@ -83,7 +90,7 @@ export async function fetchReportsRawData(userId: string): Promise<{
     data: ReportsRawData;
     error: string | null;
 }> {
-    const [txRes, lendRes, repRes, savRes, cpRes, ctRes] = await Promise.all([
+    const [txRes, lendRes, repRes, savRes, cpRes, clRes, ctRes] = await Promise.all([
         supabase
             .from('transactions')
             .select('*')
@@ -109,6 +116,10 @@ export async function fetchReportsRawData(userId: string): Promise<{
             .select('*')
             .eq('user_id', userId),
         supabase
+            .from('custody_loans')
+            .select('*')
+            .eq('user_id', userId),
+        supabase
             .from('custody_transactions')
             .select('*')
             .eq('user_id', userId)
@@ -121,6 +132,7 @@ export async function fetchReportsRawData(userId: string): Promise<{
         (!isMissingRelation(repRes.error) ? repRes.error?.message : null) ||
         (!isMissingRelation(savRes.error) ? savRes.error?.message : null) ||
         (!isMissingRelation(cpRes.error) ? cpRes.error?.message : null) ||
+        (!isMissingRelation(clRes.error) ? clRes.error?.message : null) ||
         (!isMissingRelation(ctRes.error) ? ctRes.error?.message : null) ||
         null;
 
@@ -141,6 +153,9 @@ export async function fetchReportsRawData(userId: string): Promise<{
             custodyPeople: isMissingRelation(cpRes.error)
                 ? []
                 : ((cpRes.data as CustodyPersonRow[]) ?? []),
+            custodyLoans: isMissingRelation(clRes.error)
+                ? []
+                : ((clRes.data as CustodyLoanRow[]) ?? []),
             custodyTransactions: isMissingRelation(ctRes.error)
                 ? []
                 : ((ctRes.data as CustodyTransactionRow[]) ?? []),
@@ -157,6 +172,18 @@ export function buildUnifiedTransactions(
     // Map transactions (excluding savings_allocation/withdrawal if savings_transactions exists to avoid duplicates)
     const hasSaveoraRows = raw.savingsTransactions.length > 0;
 
+    const custodyPeopleMap = new Map<string, string>(
+        (raw.custodyPeople ?? []).map((p) => [p.id, p.name])
+    );
+    const custodyLoanPersonMap = new Map<string, string>(
+        (raw.custodyLoans ?? []).map((l) => [l.id, custodyPeopleMap.get(l.person_id) ?? 'Lender'])
+    );
+
+    // Track if Interest Payments already exist in public.transactions so we never duplicate them
+    const hasInterestExpensesInTx = raw.transactions.some(
+        (t) => t.type === 'expense' && t.category === 'Interest Payment'
+    );
+
     for (const tx of raw.transactions) {
         if (
             hasSaveoraRows &&
@@ -168,6 +195,8 @@ export function buildUnifiedTransactions(
         let sourceModule: SourceModule;
         let transactionType: UnifiedTxType;
         let openRoute: string;
+        let category = tx.category || 'Other';
+        let personName = tx.person_name ?? null;
 
         switch (tx.type) {
             case 'income':
@@ -176,9 +205,26 @@ export function buildUnifiedTransactions(
                 openRoute = '/inflow';
                 break;
             case 'expense':
-                sourceModule = 'Spendly';
-                transactionType = 'Expense';
-                openRoute = '/spendly';
+                if (tx.category === 'Interest Payment' && tx.custody_loan_id) {
+                    sourceModule = 'Custody';
+                    transactionType = 'Expense';
+                    category = 'Interest Payment';
+                    openRoute = '/custody';
+                    personName =
+                        personName || custodyLoanPersonMap.get(tx.custody_loan_id) || null;
+                } else if (tx.funding_source === 'borrowed') {
+                    sourceModule = 'Spendly';
+                    transactionType = 'Expense';
+                    category = 'Borrowed Money Spending';
+                    openRoute = '/spendly';
+                    personName = tx.custody_loan_id
+                        ? custodyLoanPersonMap.get(tx.custody_loan_id) ?? personName
+                        : personName;
+                } else {
+                    sourceModule = 'Spendly';
+                    transactionType = 'Expense';
+                    openRoute = '/spendly';
+                }
                 break;
             case 'lending':
                 sourceModule = 'Lendly';
@@ -230,13 +276,13 @@ export function buildUnifiedTransactions(
             title: tx.title,
             sourceModule,
             transactionType,
-            category: tx.category || 'Other',
+            category,
             amount: Number(tx.amount || 0),
             account: (tx.account_type || tx.payment_method || 'none').toUpperCase(),
             paymentMethod: (tx.payment_method || 'other').replace(/_/g, ' '),
             status: 'Completed',
             description: tx.description ?? null,
-            personName: tx.person_name ?? null,
+            personName,
             openRoute,
             availableDeducted: tx.available_deducted ?? null,
             savingsDeducted: tx.savings_deducted ?? null,
@@ -293,39 +339,69 @@ export function buildUnifiedTransactions(
     }
 
     // Add Custody transactions separately from earned income & ordinary expenses
-    const custodyPeopleMap = new Map<string, string>(
-        (raw.custodyPeople ?? []).map((p) => [p.id, p.name])
-    );
-
     for (const ctx of raw.custodyTransactions ?? []) {
+        // Avoid duplicating Borrowed Spending or Interest Payment already stored in public.transactions
+        if (ctx.transaction_type === 'borrowed_spending') continue;
+        if (ctx.transaction_type === 'interest_payment' && hasInterestExpensesInTx) continue;
+
         const personName = ctx.person_id
             ? custodyPeopleMap.get(ctx.person_id) ?? null
             : null;
         let transactionType: UnifiedTxType;
+        let category: string;
         let title: string;
         switch (ctx.transaction_type) {
             case 'money_received':
-                transactionType = 'Custody Received';
-                title = personName ? `Custody from ${personName}` : 'Custody Money Received';
+                transactionType = 'Money Received for Safekeeping';
+                category = 'Money Received for Safekeeping';
+                title = personName
+                    ? `Safekeeping from ${personName}`
+                    : 'Money Received for Safekeeping';
                 break;
             case 'money_returned':
-                transactionType = 'Custody Returned';
-                title = personName ? `Returned Custody to ${personName}` : 'Custody Money Returned';
+                transactionType = 'Money Returned to Owner';
+                category = 'Money Returned to Owner';
+                title = personName
+                    ? `Returned to ${personName}`
+                    : 'Money Returned to Owner';
+                break;
+            case 'money_borrowed':
+                transactionType = 'Money Borrowed';
+                category = 'Money Borrowed';
+                title = personName ? `Borrowed from ${personName}` : 'Money Borrowed';
+                break;
+            case 'loan_repayment':
+                transactionType = 'Loan Repayment';
+                category = 'Loan Repayment';
+                title = personName
+                    ? `Loan Repaid to ${personName}`
+                    : 'Loan Repayment';
+                break;
+            case 'interest_payment':
+                transactionType = 'Expense';
+                category = 'Interest Payment';
+                title = personName
+                    ? `Interest Paid to ${personName}`
+                    : 'Interest Payment';
                 break;
             case 'cash_to_bank':
                 transactionType = 'Custody Transfer';
+                category = 'Custody';
                 title = 'Custody Transfer: Cash → Bank';
                 break;
             case 'bank_to_cash':
                 transactionType = 'Custody Transfer';
+                category = 'Custody';
                 title = 'Custody Transfer: Bank → Cash';
                 break;
             case 'reversal':
                 transactionType = 'Custody Reversal';
+                category = 'Custody';
                 title = personName ? `Custody Reversal (${personName})` : 'Custody Reversal';
                 break;
             default:
                 transactionType = 'Custody Adjustment';
+                category = 'Custody';
                 title = personName ? `Custody Adjustment (${personName})` : 'Custody Adjustment';
                 break;
         }
@@ -345,7 +421,7 @@ export function buildUnifiedTransactions(
             title,
             sourceModule: 'Custody',
             transactionType,
-            category: 'Custody',
+            category,
             amount: Number(ctx.amount || 0),
             account: acctDisplay,
             paymentMethod: ctx.storage_location.replace(/_/g, ' '),

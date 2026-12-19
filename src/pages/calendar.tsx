@@ -77,6 +77,18 @@ const EVENT_TYPE_META: Record<CalendarEventType, EventTypeMeta> = {
         color: '#2563EB',
         bg: '#EFF6FF',
     },
+    custody_return: {
+        id: 'custody_return',
+        label: 'Custody Return Due',
+        color: '#0F766E',
+        bg: '#CCFBF1',
+    },
+    custody_loan_repayment: {
+        id: 'custody_loan_repayment',
+        label: 'Custody Loan Repayment',
+        color: '#B45309',
+        bg: '#FEF3C7',
+    },
     bill_reminder: {
         id: 'bill_reminder',
         label: 'Bill Reminder',
@@ -106,6 +118,10 @@ function renderEventIcon(type: CalendarEventType, size = 14) {
             return <CreditCard {...props} />;
         case 'savings_contribution':
             return <PiggyBank {...props} />;
+        case 'custody_return':
+            return <HandCoins {...props} />;
+        case 'custody_loan_repayment':
+            return <CreditCard {...props} />;
         case 'bill_reminder':
             return <BellRing {...props} />;
         case 'custom_reminder':
@@ -130,6 +146,8 @@ const EMPTY_DATASET: DashboardDataset = {
     transactions: [],
     lendings: [],
     savingsGoals: [],
+    custodyHoldings: [],
+    custodyLoans: [],
 };
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -336,7 +354,9 @@ export default function FinancialCalendar() {
             else if (ev.eventType === 'lending') lending += amt;
             else if (
                 ev.eventType === 'expected_lending_return' ||
-                ev.eventType === 'borrowing_repayment'
+                ev.eventType === 'borrowing_repayment' ||
+                ev.eventType === 'custody_return' ||
+                ev.eventType === 'custody_loan_repayment'
             ) {
                 repayments += amt;
             } else if (ev.eventType === 'savings_contribution') {
@@ -368,7 +388,9 @@ export default function FinancialCalendar() {
             else if (ev.eventType === 'lending') lending += amt;
             else if (
                 ev.eventType === 'expected_lending_return' ||
-                ev.eventType === 'borrowing_repayment'
+                ev.eventType === 'borrowing_repayment' ||
+                ev.eventType === 'custody_return' ||
+                ev.eventType === 'custody_loan_repayment'
             ) {
                 repayments += amt;
             } else if (ev.eventType === 'savings_contribution') {

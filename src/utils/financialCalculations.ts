@@ -33,6 +33,8 @@ export interface TransactionRecord {
     person_name?: string | null;
     available_deducted?: number | null;
     savings_deducted?: number | null;
+    funding_source?: 'personal' | 'borrowed' | string;
+    custody_loan_id?: string | null;
     deduction_breakdown?: {
         available_deducted?: number;
         savings_deducted?: number;
@@ -68,10 +70,30 @@ export interface CustodyHoldingRecord {
     id: string;
     user_id: string;
     person_id: string;
+    person_name?: string;
     original_amount: number;
     returned_amount: number;
     cash_held: number;
     bank_held: number;
+    received_date?: string;
+    expected_return_date?: string | null;
+    purpose?: string | null;
+    status?: string;
+}
+
+export interface CustodyLoanRecord {
+    id: string;
+    user_id: string;
+    person_id: string;
+    person_name?: string;
+    principal_amount: number;
+    repaid_amount: number;
+    amount_spent: number;
+    interest_paid?: number;
+    borrowed_date?: string;
+    expected_repayment_date?: string | null;
+    storage_location?: AccountKind;
+    purpose?: string | null;
     status?: string;
 }
 
@@ -81,6 +103,7 @@ export interface DashboardDataset {
     lendings: LendingRecord[];
     savingsGoals: SavingsGoalRecord[];
     custodyHoldings?: CustodyHoldingRecord[];
+    custodyLoans?: CustodyLoanRecord[];
 }
 
 export interface TrendBucket {
@@ -100,7 +123,12 @@ export interface CategorySlice {
 export interface UpcomingPaymentItem {
     id: string;
     title: string;
-    kind: 'Lending Return' | 'Bill / Due' | 'Savings Deadline';
+    kind:
+        | 'Lending Return'
+        | 'Bill / Due'
+        | 'Savings Deadline'
+        | 'Custody Return'
+        | 'Loan Repayment';
     dueDate: string;
     amount: number;
 }
@@ -120,6 +148,13 @@ export interface FinancialSummary {
     custodyBankHeld: number;
     totalCustodyLiability: number;
     custodyHoldingsCount: number;
+    totalBorrowedOutstanding: number;
+    borrowedCashOutstanding: number;
+    borrowedBankOutstanding: number;
+    totalBorrowedSpent: number;
+    totalLoanRepayments: number;
+    custodyLoansCount: number;
+    netPersonalMoney: number;
     availableToSpend: number;
     todaysExpense: number;
     monthlyExpense: number;
@@ -261,10 +296,51 @@ export function computeFinancialSummary(dataset: DashboardDataset): FinancialSum
     const totalCustodyLiability = custodyCashHeld + custodyBankHeld;
     const custodyHoldingsCount = activeCustodyHoldings.length;
 
+    // 2c. Borrowed Money Liability (custody_loans — increases spendable cash/bank, deducted from Net Personal Money)
+    const validLoans = (dataset.custodyLoans ?? []).filter(
+        (l) => l.status !== 'reversed'
+    );
+    const openLoans = validLoans.filter(
+        (l) => Number(l.principal_amount || 0) - Number(l.repaid_amount || 0) > 0
+    );
+    const totalBorrowedOutstanding = openLoans.reduce(
+        (sum, l) =>
+            sum + Math.max(0, Number(l.principal_amount || 0) - Number(l.repaid_amount || 0)),
+        0
+    );
+    const borrowedCashOutstanding = openLoans
+        .filter((l) => l.storage_location === 'cash')
+        .reduce(
+            (sum, l) =>
+                sum +
+                Math.max(0, Number(l.principal_amount || 0) - Number(l.repaid_amount || 0)),
+            0
+        );
+    const borrowedBankOutstanding = openLoans
+        .filter((l) => l.storage_location === 'bank')
+        .reduce(
+            (sum, l) =>
+                sum +
+                Math.max(0, Number(l.principal_amount || 0) - Number(l.repaid_amount || 0)),
+            0
+        );
+    const totalBorrowedSpent = validLoans.reduce(
+        (sum, l) => sum + Number(l.amount_spent || 0),
+        0
+    );
+    const totalLoanRepayments = validLoans.reduce(
+        (sum, l) => sum + Number(l.repaid_amount || 0),
+        0
+    );
+    const custodyLoansCount = openLoans.length;
+
+    // Available to spend deducts Savings + Money Held for Others once (borrowed cash/bank remains spendable)
     const availableToSpend = Math.max(
         0,
         totalMoney - reservedSavings - totalCustodyLiability
     );
+    // Net Personal Money deducts both custody held and borrowed debt liabilities exactly once
+    const netPersonalMoney = totalMoney - totalCustodyLiability - totalBorrowedOutstanding;
 
     // 3. Expenses & Earned Income (excluding borrowed money & lending repayments)
     let todaysExpense = 0;
@@ -463,6 +539,38 @@ export function computeFinancialSummary(dataset: DashboardDataset): FinancialSum
             });
         }
     }
+    for (const ch of dataset.custodyHoldings ?? []) {
+        if (ch.status === 'reversed' || ch.status === 'fully_returned') continue;
+        const remaining = Math.max(
+            0,
+            Number(ch.original_amount || 0) - Number(ch.returned_amount || 0)
+        );
+        if (remaining > 0 && ch.expected_return_date && ch.expected_return_date >= todayIso) {
+            upcomingPayments.push({
+                id: `cust-ret-${ch.id}`,
+                title: ch.person_name ? `Return to ${ch.person_name}` : 'Custody Return Due',
+                kind: 'Custody Return',
+                dueDate: ch.expected_return_date,
+                amount: remaining,
+            });
+        }
+    }
+    for (const cl of dataset.custodyLoans ?? []) {
+        if (cl.status === 'reversed' || cl.status === 'fully_repaid') continue;
+        const remaining = Math.max(
+            0,
+            Number(cl.principal_amount || 0) - Number(cl.repaid_amount || 0)
+        );
+        if (remaining > 0 && cl.expected_repayment_date && cl.expected_repayment_date >= todayIso) {
+            upcomingPayments.push({
+                id: `cust-loan-${cl.id}`,
+                title: cl.person_name ? `Repay Loan: ${cl.person_name}` : 'Loan Repayment Due',
+                kind: 'Loan Repayment',
+                dueDate: cl.expected_repayment_date,
+                amount: remaining,
+            });
+        }
+    }
     upcomingPayments.sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 
     // 10. Smart Insights (derived strictly from actual records)
@@ -509,6 +617,13 @@ export function computeFinancialSummary(dataset: DashboardDataset): FinancialSum
         custodyBankHeld,
         totalCustodyLiability,
         custodyHoldingsCount,
+        totalBorrowedOutstanding,
+        borrowedCashOutstanding,
+        borrowedBankOutstanding,
+        totalBorrowedSpent,
+        totalLoanRepayments,
+        custodyLoansCount,
+        netPersonalMoney,
         availableToSpend,
         todaysExpense,
         monthlyExpense,

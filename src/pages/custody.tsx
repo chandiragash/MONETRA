@@ -6,6 +6,7 @@ import {
     ArchiveRestore,
     ArrowLeftRight,
     Banknote,
+    CalendarClock,
     CheckCircle2,
     Eye,
     HandCoins,
@@ -15,13 +16,16 @@ import {
     RefreshCw,
     RotateCcw,
     Search,
-    ShieldCheck,
     Undo2,
-    Users,
+    Wallet,
     X,
 } from 'lucide-react';
 import DashboardHeader from '../components/DashboardHeader';
 import Sidebar from '../components/Sidebar';
+import {
+    CustodyBorrowForm,
+    CustodyRepaymentForm,
+} from '../components/custody/CustodyBorrowingForms';
 import {
     CustodyReceiveForm,
     CustodyReturnForm,
@@ -29,6 +33,7 @@ import {
 } from '../components/custody/CustodyForms';
 import {
     CustodyHoldingsTable,
+    CustodyLoansTable,
     CustodyReportsView,
     CustodyTransactionsView,
 } from '../components/custody/CustodyTablesAndReports';
@@ -42,15 +47,21 @@ import {
     reverseCustodyTransaction,
     setCustodyPersonArchived,
     updateCustodyPerson,
+    type CustodyBorrowedExpenseRow,
+    type CustodyHoldingRow,
+    type CustodyLoanRow,
     type CustodyPersonRow,
+    type CustodyRepaymentRow,
     type CustodyTransactionRow,
 } from '../services/custodyService';
 import { fetchDashboardDataset } from '../services/dashboardService';
 import { supabase } from '../services/supabase';
 import {
+    buildUnifiedCustodyActivities,
     computeCustodyOverview,
     computePersonSummaries,
     enrichCustodyHoldings,
+    enrichCustodyLoans,
     type PersonCustodySummary,
 } from '../utils/custodyAnalytics';
 import {
@@ -69,18 +80,20 @@ import '../styles/custody.css';
 type CustodyTab =
     | 'overview'
     | 'people'
-    | 'receive'
+    | 'held'
+    | 'borrowed'
     | 'return'
-    | 'holdings'
+    | 'repay'
     | 'history'
     | 'reports';
 
 const CUSTODY_TABS: { id: CustodyTab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'people', label: 'People' },
-    { id: 'receive', label: 'Receive Money' },
+    { id: 'held', label: 'Money Held for Others' },
+    { id: 'borrowed', label: 'Money Borrowed' },
     { id: 'return', label: 'Return Money' },
-    { id: 'holdings', label: 'Active Holdings' },
+    { id: 'repay', label: 'Loan Repayment' },
     { id: 'history', label: 'Transaction History' },
     { id: 'reports', label: 'Reports' },
 ];
@@ -91,6 +104,7 @@ const EMPTY_DATASET: DashboardDataset = {
     lendings: [],
     savingsGoals: [],
     custodyHoldings: [],
+    custodyLoans: [],
 };
 
 export default function Custody() {
@@ -109,7 +123,10 @@ export default function Custody() {
     const [toast, setToast] = useState('');
 
     const [people, setPeople] = useState<CustodyPersonRow[]>([]);
-    const [holdings, setHoldings] = useState<Awaited<ReturnType<typeof fetchCustodyData>>['holdings']>([]);
+    const [holdings, setHoldings] = useState<CustodyHoldingRow[]>([]);
+    const [loans, setLoans] = useState<CustodyLoanRow[]>([]);
+    const [repayments, setRepayments] = useState<CustodyRepaymentRow[]>([]);
+    const [borrowedExpenses, setBorrowedExpenses] = useState<CustodyBorrowedExpenseRow[]>([]);
     const [transactions, setTransactions] = useState<CustodyTransactionRow[]>([]);
     const [accounts, setAccounts] = useState<AccountRecord[]>([]);
     const [dashDataset, setDashDataset] = useState<DashboardDataset>(EMPTY_DATASET);
@@ -117,11 +134,17 @@ export default function Custody() {
     // Quick pre-selections when navigating from cards/rows
     const [preselectPersonId, setPreselectPersonId] = useState<string | undefined>(undefined);
     const [preselectHoldingId, setPreselectHoldingId] = useState<string | undefined>(undefined);
+    const [preselectLoanId, setPreselectLoanId] = useState<string | undefined>(undefined);
     const [transferModalOpen, setTransferModalOpen] = useState(false);
-    const [transferModalHoldingId, setTransferModalHoldingId] = useState<string | undefined>(undefined);
+    const [transferModalHoldingId, setTransferModalHoldingId] = useState<string | undefined>(
+        undefined
+    );
 
-    // People search & modal state
+    // People search, filter & modal state
     const [peopleSearch, setPeopleSearch] = useState('');
+    const [peopleActivityFilter, setPeopleActivityFilter] = useState<
+        'all' | 'holding' | 'borrowing'
+    >('all');
     const [showArchived, setShowArchived] = useState(false);
     const [personModalOpen, setPersonModalOpen] = useState(false);
     const [editingPerson, setEditingPerson] = useState<CustodyPersonRow | null>(null);
@@ -145,7 +168,7 @@ export default function Custody() {
         setToast(msg);
         window.setTimeout(() => {
             setToast((prev) => (prev === msg ? '' : prev));
-        }, 3500);
+        }, 3800);
     };
 
     const fetchAndApply = useCallback(async (isActive: () => boolean) => {
@@ -178,6 +201,9 @@ export default function Custody() {
 
             setPeople(csRes.people);
             setHoldings(csRes.holdings);
+            setLoans(csRes.loans);
+            setRepayments(csRes.repayments);
+            setBorrowedExpenses(csRes.borrowedExpenses);
             setTransactions(csRes.transactions);
             setAccounts(csRes.accounts);
             setTablesMissing(csRes.tablesMissing);
@@ -248,6 +274,10 @@ export default function Custody() {
         () => enrichCustodyHoldings(holdings, peopleMap),
         [holdings, peopleMap]
     );
+    const enrichedLoans = useMemo(
+        () => enrichCustodyLoans(loans, peopleMap),
+        [loans, peopleMap]
+    );
     const openHoldings = useMemo(
         () =>
             enrichedHoldings.filter(
@@ -255,19 +285,101 @@ export default function Custody() {
             ),
         [enrichedHoldings]
     );
+    const openLoans = useMemo(
+        () =>
+            enrichedLoans.filter(
+                (l) =>
+                    l.effectiveStatus !== 'reversed' &&
+                    (l.outstandingPrincipal > 0 || l.remainingExplicitInterest > 0)
+            ),
+        [enrichedLoans]
+    );
+    const loansMap = useMemo(
+        () => new Map(enrichedLoans.map((l) => [l.id, l])),
+        [enrichedLoans]
+    );
+    const unifiedActivities = useMemo(
+        () =>
+            buildUnifiedCustodyActivities(
+                transactions,
+                borrowedExpenses,
+                loansMap,
+                peopleMap,
+                accountsMap
+            ),
+        [transactions, borrowedExpenses, loansMap, peopleMap, accountsMap]
+    );
     const overview = useMemo(
-        () => computeCustodyOverview(people, enrichedHoldings, transactions),
-        [people, enrichedHoldings, transactions]
+        () =>
+            computeCustodyOverview(
+                people,
+                enrichedHoldings,
+                enrichedLoans,
+                repayments,
+                transactions
+            ),
+        [people, enrichedHoldings, enrichedLoans, repayments, transactions]
     );
     const personSummaries = useMemo(
-        () => computePersonSummaries(people, enrichedHoldings, transactions),
-        [people, enrichedHoldings, transactions]
+        () =>
+            computePersonSummaries(
+                people,
+                enrichedHoldings,
+                enrichedLoans,
+                unifiedActivities
+            ),
+        [people, enrichedHoldings, enrichedLoans, unifiedActivities]
     );
+
+    const upcomingDeadlines = useMemo(() => {
+        const items: {
+            id: string;
+            kind: 'holding' | 'loan';
+            personId: string;
+            personName: string;
+            purpose: string;
+            date: string;
+            amount: number;
+            isOverdue: boolean;
+        }[] = [];
+
+        for (const h of openHoldings) {
+            if (!h.expected_return_date) continue;
+            items.push({
+                id: `h-${h.id}`,
+                kind: 'holding',
+                personId: h.person_id,
+                personName: h.personName,
+                purpose: h.purpose || 'Safekeeping return',
+                date: h.expected_return_date,
+                amount: h.outstandingAmount,
+                isOverdue: h.effectiveStatus === 'overdue',
+            });
+        }
+
+        for (const l of openLoans) {
+            if (!l.expected_repayment_date || l.outstandingPrincipal <= 0) continue;
+            items.push({
+                id: `l-${l.id}`,
+                kind: 'loan',
+                personId: l.person_id,
+                personName: l.personName,
+                purpose: l.purpose || 'Loan repayment',
+                date: l.expected_repayment_date,
+                amount: l.outstandingPrincipal,
+                isOverdue: l.effectiveStatus === 'overdue',
+            });
+        }
+
+        return items.sort((a, b) => a.date.localeCompare(b.date));
+    }, [openHoldings, openLoans]);
 
     const filteredPersonSummaries = useMemo(() => {
         const q = peopleSearch.trim().toLowerCase();
         return personSummaries.filter((ps) => {
             if (!showArchived && ps.person.is_archived) return false;
+            if (peopleActivityFilter === 'holding' && ps.totalReceived <= 0) return false;
+            if (peopleActivityFilter === 'borrowing' && ps.totalBorrowed <= 0) return false;
             if (q) {
                 const hay = [
                     ps.person.name,
@@ -282,7 +394,7 @@ export default function Custody() {
             }
             return true;
         });
-    }, [personSummaries, peopleSearch, showArchived]);
+    }, [personSummaries, peopleSearch, peopleActivityFilter, showArchived]);
 
     const viewingPersonSummary: PersonCustodySummary | null = useMemo(
         () => personSummaries.find((p) => p.person.id === viewingPersonId) ?? null,
@@ -431,20 +543,27 @@ export default function Custody() {
                 <main className="dash-content cs-content">
                     <section className="sp-header-row">
                         <div>
-                            <h2 className="sp-page-title">Custody — Money Held for Others</h2>
-                            <p className="sp-page-sub">
-                                Track entrusted money separately from personal income, savings,
-                                and spendable funds.
+                            <h2 className="sp-page-title">Custody</h2>
+                            <p className="sp-page-sub cs-tagline">
+                                MANAGE WHAT YOU OWE. TRACK WHAT YOU HOLD.
                             </p>
                         </div>
                         <div className="sp-header-actions">
                             <button
                                 type="button"
                                 className="dash-btn-primary"
-                                onClick={() => setActiveTab('receive')}
+                                onClick={() => setActiveTab('held')}
                             >
                                 <Plus size={15} />
-                                <span>Receive Money</span>
+                                <span>Receive Money to Keep</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="dash-btn-outline"
+                                onClick={() => setActiveTab('borrowed')}
+                            >
+                                <HandCoins size={15} />
+                                <span>Borrow Money</span>
                             </button>
                             <button
                                 type="button"
@@ -452,7 +571,15 @@ export default function Custody() {
                                 onClick={() => setActiveTab('return')}
                             >
                                 <Undo2 size={15} />
-                                <span>Return Money</span>
+                                <span>Return Held</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="dash-btn-outline"
+                                onClick={() => setActiveTab('repay')}
+                            >
+                                <Wallet size={15} />
+                                <span>Repay Loan</span>
                             </button>
                             <button
                                 type="button"
@@ -464,14 +591,6 @@ export default function Custody() {
                             >
                                 <ArrowLeftRight size={15} />
                                 <span>Cash ↔ Bank</span>
-                            </button>
-                            <button
-                                type="button"
-                                className="dash-btn-outline"
-                                onClick={openAddPersonModal}
-                            >
-                                <Users size={15} />
-                                <span>+ Person</span>
                             </button>
                         </div>
                     </section>
@@ -516,9 +635,14 @@ export default function Custody() {
                         <div className="cal-setup-banner">
                             <AlertCircle size={16} />
                             <span style={{ flex: 1 }}>
-                                Custody tables &amp; atomic RPCs are not yet created in Supabase.
-                                Run <code>supabase/migrations/20261219_create_custody_tables.sql</code>{' '}
-                                in Supabase SQL Editor to enable Custody tracking.
+                                Custody tables or borrowing RPCs are not yet up to date in
+                                Supabase. Run{' '}
+                                <code>supabase/migrations/20261219_create_custody_tables.sql</code>{' '}
+                                followed by{' '}
+                                <code>
+                                    supabase/migrations/20261219_upgrade_custody_borrowing_and_integrations.sql
+                                </code>{' '}
+                                in Supabase SQL Editor.
                             </span>
                             <button
                                 type="button"
@@ -536,53 +660,76 @@ export default function Custody() {
                         <>
                             <section className="sp-kpi-grid" aria-label="Custody Overview">
                                 <article className="sp-kpi-card navy">
-                                    <span>Total Money Held</span>
+                                    <span>Total Money Held for Others</span>
                                     <strong>
                                         {loading ? '—' : formatCurrency(overview.totalMoneyHeld)}
                                     </strong>
-                                    <small>Money belonging to others</small>
-                                </article>
-                                <article className="sp-kpi-card">
-                                    <span>Cash Held</span>
-                                    <strong>
-                                        {loading ? '—' : formatCurrency(overview.cashHeld)}
-                                    </strong>
-                                    <small>{overview.cashPct}% of total custody</small>
-                                </article>
-                                <article className="sp-kpi-card">
-                                    <span>Bank Held</span>
-                                    <strong>
-                                        {loading ? '—' : formatCurrency(overview.bankHeld)}
-                                    </strong>
-                                    <small>{overview.bankPct}% of total custody</small>
-                                </article>
-                                <article className="sp-kpi-card">
-                                    <span>Total People</span>
-                                    <strong>{loading ? '—' : overview.totalPeople}</strong>
-                                    <small>Active custody contacts</small>
-                                </article>
-                                <article className="sp-kpi-card">
-                                    <span>Active Holdings</span>
-                                    <strong>{loading ? '—' : overview.activeHoldingsCount}</strong>
                                     <small>
-                                        {overview.overdueHoldingsCount > 0
-                                            ? `${overview.overdueHoldingsCount} overdue`
-                                            : 'No overdue holdings'}
+                                        Cash {formatCurrency(overview.cashHeld)} • Bank{' '}
+                                        {formatCurrency(overview.bankHeld)}
+                                    </small>
+                                </article>
+                                <article className="sp-kpi-card">
+                                    <span>Money Borrowed Outstanding</span>
+                                    <strong className="expense">
+                                        {loading
+                                            ? '—'
+                                            : formatCurrency(overview.totalMoneyBorrowedOutstanding)}
+                                    </strong>
+                                    <small>
+                                        {overview.activeLoansCount} active loan(s) •{' '}
+                                        {formatCurrency(overview.totalBorrowedSpent)} spent
                                     </small>
                                 </article>
                                 <article className="sp-kpi-card teal-tint">
-                                    <span>Returned This Month</span>
+                                    <span>Total Amount Returned</span>
                                     <strong className="income">
-                                        {loading ? '—' : formatCurrency(overview.returnedThisMonth)}
+                                        {loading ? '—' : formatCurrency(overview.totalReturned)}
                                     </strong>
-                                    <small>Settled &amp; partial returns</small>
+                                    <small>
+                                        Cash {formatCurrency(overview.returnedCash)} • Bank{' '}
+                                        {formatCurrency(overview.returnedBank)}
+                                    </small>
+                                </article>
+                                <article className="sp-kpi-card">
+                                    <span>Total Loan Repaid</span>
+                                    <strong className="income">
+                                        {loading ? '—' : formatCurrency(overview.totalLoanRepaid)}
+                                    </strong>
+                                    <small>
+                                        Cash {formatCurrency(overview.repaidCash)} • Bank{' '}
+                                        {formatCurrency(overview.repaidBank)}
+                                        {overview.totalInterestPaid > 0
+                                            ? ` • Int. ${formatCurrency(overview.totalInterestPaid)}`
+                                            : ''}
+                                    </small>
+                                </article>
+                                <article className="sp-kpi-card">
+                                    <span>Active People</span>
+                                    <strong>{loading ? '—' : overview.activePeopleCount}</strong>
+                                    <small>
+                                        {overview.activeHoldingsCount} held •{' '}
+                                        {overview.activeLoansCount} borrowed
+                                    </small>
+                                </article>
+                                <article className="sp-kpi-card">
+                                    <span>Overdue Amount</span>
+                                    <strong
+                                        className={overview.overdueAmount > 0 ? 'expense' : ''}
+                                    >
+                                        {loading ? '—' : formatCurrency(overview.overdueAmount)}
+                                    </strong>
+                                    <small>
+                                        {overview.overdueHoldingsCount} held •{' '}
+                                        {overview.overdueLoansCount} loan(s) overdue
+                                    </small>
                                 </article>
                             </section>
 
                             <section className="sp-two-col">
                                 <article className="dash-card">
                                     <div className="dash-card-head">
-                                        <h3>Cash &amp; Bank Distribution</h3>
+                                        <h3>Money Held — Cash &amp; Bank Split</h3>
                                         <button
                                             type="button"
                                             className="dash-link-btn"
@@ -600,55 +747,47 @@ export default function Custody() {
                                         <div className="cs-dist-bar">
                                             <div
                                                 className="cs-dist-cash"
-                                                style={{ width: `${overview.cashPct}%` }}
-                                                title={`Cash Held: ${overview.cashPct}%`}
+                                                style={{ width: `${overview.cashHeldPct}%` }}
+                                                title={`Cash Held: ${overview.cashHeldPct}%`}
                                             />
                                             <div
                                                 className="cs-dist-bank"
-                                                style={{ width: `${overview.bankPct}%` }}
-                                                title={`Bank Held: ${overview.bankPct}%`}
+                                                style={{ width: `${overview.bankHeldPct}%` }}
+                                                title={`Bank Held: ${overview.bankHeldPct}%`}
                                             />
                                         </div>
 
                                         <div className="dash-stat-list">
                                             <div>
                                                 <span className="cs-dot-label">
-                                                    <Banknote size={14} /> Custody Cash Held
+                                                    <Banknote size={14} /> Held for Others (Cash)
                                                 </span>
                                                 <strong>
                                                     {formatCurrency(overview.cashHeld)} (
-                                                    {overview.cashPct}%)
+                                                    {overview.cashHeldPct}%)
                                                 </strong>
                                             </div>
                                             <div>
                                                 <span className="cs-dot-label">
-                                                    <Landmark size={14} /> Custody Bank Held
+                                                    <Landmark size={14} /> Held for Others (Bank)
                                                 </span>
                                                 <strong>
                                                     {formatCurrency(overview.bankHeld)} (
-                                                    {overview.bankPct}%)
+                                                    {overview.bankHeldPct}%)
                                                 </strong>
                                             </div>
                                             <div>
-                                                <span>Physical Cash vs Custody Cash</span>
+                                                <span>Physical Cash vs Custody Held</span>
                                                 <strong>
                                                     {formatCurrency(physicalCash)} vs{' '}
                                                     {formatCurrency(overview.cashHeld)}
                                                 </strong>
                                             </div>
                                             <div>
-                                                <span>Physical Bank vs Custody Bank</span>
+                                                <span>Physical Bank vs Custody Held</span>
                                                 <strong>
                                                     {formatCurrency(physicalBank)} vs{' '}
                                                     {formatCurrency(overview.bankHeld)}
-                                                </strong>
-                                            </div>
-                                            <div>
-                                                <span>
-                                                    Personal Available Balance (After Custody)
-                                                </span>
-                                                <strong className="income">
-                                                    {formatCurrency(dashSummary.availableToSpend)}
                                                 </strong>
                                             </div>
                                         </div>
@@ -657,25 +796,92 @@ export default function Custody() {
 
                                 <article className="dash-card">
                                     <div className="dash-card-head">
-                                        <h3>People-Wise Outstanding</h3>
+                                        <h3>Money Borrowed &amp; Net Personal Standing</h3>
+                                        <button
+                                            type="button"
+                                            className="dash-link-btn"
+                                            onClick={() => setActiveTab('borrowed')}
+                                        >
+                                            <span>Manage Loans</span>
+                                        </button>
+                                    </div>
+
+                                    <div className="dash-stat-list">
+                                        <div>
+                                            <span>Borrowed Received (Cash / Bank)</span>
+                                            <strong>
+                                                {formatCurrency(overview.borrowedReceivedCash)} /{' '}
+                                                {formatCurrency(overview.borrowedReceivedBank)}
+                                            </strong>
+                                        </div>
+                                        <div>
+                                            <span>Borrowed Outstanding (Cash / Bank)</span>
+                                            <strong className="expense">
+                                                {formatCurrency(overview.borrowedCashOutstanding)} /{' '}
+                                                {formatCurrency(overview.borrowedBankOutstanding)}
+                                            </strong>
+                                        </div>
+                                        <div>
+                                            <span>Borrowed Funds Spent (Spendly)</span>
+                                            <strong>
+                                                {formatCurrency(overview.totalBorrowedSpent)}
+                                            </strong>
+                                        </div>
+                                        <div>
+                                            <span>Available to Spend (Excl. Custody Held)</span>
+                                            <strong className="income">
+                                                {formatCurrency(dashSummary.availableToSpend)}
+                                            </strong>
+                                        </div>
+                                        <div>
+                                            <span>Net Personal Money (After Held &amp; Debt)</span>
+                                            <strong
+                                                className={
+                                                    dashSummary.netPersonalMoney < 0
+                                                        ? 'expense'
+                                                        : 'income'
+                                                }
+                                            >
+                                                {formatCurrency(dashSummary.netPersonalMoney)}
+                                            </strong>
+                                        </div>
+                                    </div>
+                                </article>
+                            </section>
+
+                            <section className="sp-two-col">
+                                <article className="dash-card">
+                                    <div className="dash-card-head">
+                                        <h3>Person-Wise Outstanding Balances</h3>
                                         <button
                                             type="button"
                                             className="dash-link-btn"
                                             onClick={() => setActiveTab('people')}
                                         >
-                                            <span>Manage People</span>
+                                            <span>All People</span>
                                         </button>
                                     </div>
 
-                                    {personSummaries.filter((p) => p.outstanding > 0).length === 0 ? (
+                                    {personSummaries.filter(
+                                        (p) => p.outstandingHeld > 0 || p.outstandingBorrowed > 0
+                                    ).length === 0 ? (
                                         <div className="dash-empty-box compact">
-                                            No outstanding custody money held for anyone right now.
+                                            No outstanding held funds or borrowed loans right now.
                                         </div>
                                     ) : (
                                         <div className="cs-people-list">
                                             {personSummaries
-                                                .filter((p) => p.outstanding > 0)
-                                                .sort((a, b) => b.outstanding - a.outstanding)
+                                                .filter(
+                                                    (p) =>
+                                                        p.outstandingHeld > 0 ||
+                                                        p.outstandingBorrowed > 0
+                                                )
+                                                .sort(
+                                                    (a, b) =>
+                                                        b.outstandingHeld +
+                                                        b.outstandingBorrowed -
+                                                        (a.outstandingHeld + a.outstandingBorrowed)
+                                                )
                                                 .slice(0, 6)
                                                 .map((ps) => (
                                                     <div key={ps.person.id} className="cs-people-item">
@@ -690,31 +896,127 @@ export default function Custody() {
                                                                 {ps.person.name}
                                                             </button>
                                                             <small>
-                                                                Cash:{' '}
-                                                                {formatCurrency(ps.cashHeld)} • Bank:{' '}
-                                                                {formatCurrency(ps.bankHeld)}
+                                                                {ps.outstandingHeld > 0
+                                                                    ? `Held: ${formatCurrency(
+                                                                          ps.outstandingHeld
+                                                                      )}`
+                                                                    : ''}
+                                                                {ps.outstandingHeld > 0 &&
+                                                                ps.outstandingBorrowed > 0
+                                                                    ? ' • '
+                                                                    : ''}
+                                                                {ps.outstandingBorrowed > 0
+                                                                    ? `Loan Owed: ${formatCurrency(
+                                                                          ps.outstandingBorrowed
+                                                                      )}`
+                                                                    : ''}
                                                             </small>
                                                         </div>
                                                         <div className="cs-people-right">
-                                                            <strong className="warn">
-                                                                {formatCurrency(ps.outstanding)}
-                                                            </strong>
-                                                            <button
-                                                                type="button"
-                                                                className="dash-btn-outline sp-xs-btn"
-                                                                onClick={() => {
-                                                                    setPreselectPersonId(
-                                                                        ps.person.id
-                                                                    );
-                                                                    setPreselectHoldingId(undefined);
-                                                                    setActiveTab('return');
-                                                                }}
-                                                            >
-                                                                Return
-                                                            </button>
+                                                            {ps.outstandingHeld > 0 && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="dash-btn-outline sp-xs-btn"
+                                                                    onClick={() => {
+                                                                        setPreselectPersonId(
+                                                                            ps.person.id
+                                                                        );
+                                                                        setPreselectHoldingId(
+                                                                            undefined
+                                                                        );
+                                                                        setActiveTab('return');
+                                                                    }}
+                                                                >
+                                                                    Return
+                                                                </button>
+                                                            )}
+                                                            {ps.outstandingBorrowed > 0 && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="dash-btn-outline sp-xs-btn"
+                                                                    onClick={() => {
+                                                                        setPreselectPersonId(
+                                                                            ps.person.id
+                                                                        );
+                                                                        setPreselectLoanId(
+                                                                            undefined
+                                                                        );
+                                                                        setActiveTab('repay');
+                                                                    }}
+                                                                >
+                                                                    Repay
+                                                                </button>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 ))}
+                                        </div>
+                                    )}
+                                </article>
+
+                                <article className="dash-card">
+                                    <div className="dash-card-head">
+                                        <span className="dash-icon-title">
+                                            <CalendarClock size={16} />
+                                            <h3>Upcoming Collection &amp; Repayment Dates</h3>
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className="dash-link-btn"
+                                            onClick={() => navigate('/calendar')}
+                                        >
+                                            <span>Open Calendar</span>
+                                        </button>
+                                    </div>
+
+                                    {upcomingDeadlines.length === 0 ? (
+                                        <div className="dash-empty-box compact">
+                                            No scheduled collection or loan repayment dates set.
+                                        </div>
+                                    ) : (
+                                        <div className="cs-people-list">
+                                            {upcomingDeadlines.slice(0, 6).map((item) => (
+                                                <div key={item.id} className="cs-people-item">
+                                                    <div>
+                                                        <strong>
+                                                            {item.personName} —{' '}
+                                                            {item.kind === 'holding'
+                                                                ? 'Return Held'
+                                                                : 'Repay Loan'}
+                                                        </strong>
+                                                        <small>
+                                                            {formatShortDate(item.date)} •{' '}
+                                                            {item.purpose}
+                                                            {item.isOverdue ? ' • Overdue' : ''}
+                                                        </small>
+                                                    </div>
+                                                    <div className="cs-people-right">
+                                                        <strong
+                                                            className={
+                                                                item.isOverdue ? 'expense' : 'warn'
+                                                            }
+                                                        >
+                                                            {formatCurrency(item.amount)}
+                                                        </strong>
+                                                        <button
+                                                            type="button"
+                                                            className="dash-btn-outline sp-xs-btn"
+                                                            onClick={() => {
+                                                                setPreselectPersonId(item.personId);
+                                                                setActiveTab(
+                                                                    item.kind === 'holding'
+                                                                        ? 'return'
+                                                                        : 'repay'
+                                                                );
+                                                            }}
+                                                        >
+                                                            {item.kind === 'holding'
+                                                                ? 'Return'
+                                                                : 'Repay'}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ))}
                                         </div>
                                     )}
                                 </article>
@@ -724,7 +1026,7 @@ export default function Custody() {
                                 <div className="dash-card-head">
                                     <span className="dash-icon-title">
                                         <HandCoins size={16} />
-                                        <h3>Recent Custody Activities</h3>
+                                        <h3>Recent Custody &amp; Borrowing Transactions</h3>
                                     </span>
                                     <button
                                         type="button"
@@ -735,10 +1037,9 @@ export default function Custody() {
                                     </button>
                                 </div>
 
-                                {transactions.length === 0 ? (
+                                {unifiedActivities.length === 0 ? (
                                     <div className="dash-empty-box compact">
-                                        No custody activities recorded yet. Click{' '}
-                                        <b>Receive Money</b> to get started.
+                                        No Custody or Borrowing transactions recorded yet.
                                     </div>
                                 ) : (
                                     <div className="dash-table-wrap">
@@ -754,52 +1055,42 @@ export default function Custody() {
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                {transactions.slice(0, 7).map((tx) => {
-                                                    const pName = tx.person_id
-                                                        ? peopleMap.get(tx.person_id)?.name ??
-                                                          'Unknown'
-                                                        : 'Custody Pool';
-                                                    const isRec =
-                                                        tx.transaction_type === 'money_received';
-                                                    const isRet =
-                                                        tx.transaction_type === 'money_returned';
+                                                {unifiedActivities.slice(0, 7).map((a) => {
+                                                    const isIn =
+                                                        a.txType === 'money_received' ||
+                                                        a.txType === 'money_borrowed';
+                                                    const isOut =
+                                                        a.txType === 'money_returned' ||
+                                                        a.txType === 'loan_repayment' ||
+                                                        a.txType === 'borrowed_spending' ||
+                                                        a.txType === 'interest_payment';
                                                     return (
-                                                        <tr key={tx.id}>
+                                                        <tr key={a.id}>
+                                                            <td>{formatShortDate(a.date)}</td>
+                                                            <td className="tx-name">{a.personName}</td>
                                                             <td>
-                                                                {formatShortDate(
-                                                                    tx.transaction_date
-                                                                )}
-                                                            </td>
-                                                            <td className="tx-name">{pName}</td>
-                                                            <td>
-                                                                {getCustodyTxTypeLabel(
-                                                                    tx.transaction_type
-                                                                )}
-                                                                {tx.is_reversed && (
+                                                                {a.typeLabel}
+                                                                {a.isReversed && (
                                                                     <span className="cs-rev-badge">
                                                                         Reversed
                                                                     </span>
                                                                 )}
                                                             </td>
-                                                            <td>
-                                                                {getCustodyStorageLabel(
-                                                                    tx.storage_location
-                                                                )}
-                                                            </td>
+                                                            <td>{a.storageLabel}</td>
                                                             <td className="sp-desc-cell">
-                                                                {tx.notes || '—'}
+                                                                {a.notes || '—'}
                                                             </td>
                                                             <td
                                                                 className={`align-right tx-amt ${
-                                                                    isRec
+                                                                    isIn
                                                                         ? 'income'
-                                                                        : isRet
+                                                                        : isOut
                                                                           ? 'expense'
                                                                           : ''
                                                                 }`}
                                                             >
-                                                                {isRec ? '+' : isRet ? '−' : ''}
-                                                                {formatCurrency(Number(tx.amount))}
+                                                                {isIn ? '+' : isOut ? '−' : ''}
+                                                                {formatCurrency(a.amount)}
                                                             </td>
                                                         </tr>
                                                     );
@@ -837,7 +1128,7 @@ export default function Custody() {
                                 </div>
                             </div>
 
-                            <div className="cal-filter-bar" style={{ marginBottom: 14 }}>
+                            <div className="cs-filter-row">
                                 <div className="cal-search-box">
                                     <Search size={14} />
                                     <input
@@ -847,12 +1138,26 @@ export default function Custody() {
                                         onChange={(e) => setPeopleSearch(e.target.value)}
                                     />
                                 </div>
+
+                                <select
+                                    className="cal-filter-select"
+                                    value={peopleActivityFilter}
+                                    onChange={(e) =>
+                                        setPeopleActivityFilter(
+                                            e.target.value as 'all' | 'holding' | 'borrowing'
+                                        )
+                                    }
+                                >
+                                    <option value="all">All Activities</option>
+                                    <option value="holding">Money Held for Others</option>
+                                    <option value="borrowing">Money Borrowed (Lenders)</option>
+                                </select>
                             </div>
 
                             {filteredPersonSummaries.length === 0 ? (
                                 <div className="dash-empty-box">
-                                    No custody people match your filter. Add a person to record
-                                    entrusted money.
+                                    No contacts match your filter. Add a person to track safekeeping
+                                    holdings or borrowed loans.
                                 </div>
                             ) : (
                                 <>
@@ -862,12 +1167,9 @@ export default function Custody() {
                                                 <tr>
                                                     <th>Name</th>
                                                     <th>Contact</th>
-                                                    <th className="align-right">Received</th>
-                                                    <th className="align-right">Returned</th>
-                                                    <th className="align-right">Outstanding</th>
-                                                    <th className="align-right">Cash</th>
-                                                    <th className="align-right">Bank</th>
-                                                    <th className="align-right">Active</th>
+                                                    <th className="align-right">Held Out (Cash/Bank)</th>
+                                                    <th className="align-right">Loan Out (Cash/Bank)</th>
+                                                    <th className="align-right">Borrowed Spent</th>
                                                     <th className="align-right">Actions</th>
                                                 </tr>
                                             </thead>
@@ -895,23 +1197,24 @@ export default function Custody() {
                                                                 ps.person.email ||
                                                                 '—'}
                                                         </td>
-                                                        <td className="align-right tx-amt">
-                                                            {formatCurrency(ps.totalReceived)}
-                                                        </td>
-                                                        <td className="align-right tx-amt income">
-                                                            {formatCurrency(ps.totalReturned)}
-                                                        </td>
                                                         <td className="align-right tx-amt warn">
-                                                            {formatCurrency(ps.outstanding)}
+                                                            {formatCurrency(ps.outstandingHeld)}
+                                                            <div className="cs-sub-muted">
+                                                                {formatCurrency(ps.cashHeld)} /{' '}
+                                                                {formatCurrency(ps.bankHeld)}
+                                                            </div>
+                                                        </td>
+                                                        <td className="align-right tx-amt expense">
+                                                            {formatCurrency(ps.outstandingBorrowed)}
+                                                            <div className="cs-sub-muted">
+                                                                Total:{' '}
+                                                                {formatCurrency(ps.totalBorrowed)} •
+                                                                Repaid:{' '}
+                                                                {formatCurrency(ps.totalLoanRepaid)}
+                                                            </div>
                                                         </td>
                                                         <td className="align-right tx-amt">
-                                                            {formatCurrency(ps.cashHeld)}
-                                                        </td>
-                                                        <td className="align-right tx-amt">
-                                                            {formatCurrency(ps.bankHeld)}
-                                                        </td>
-                                                        <td className="align-right">
-                                                            {ps.activeHoldingsCount}
+                                                            {formatCurrency(ps.borrowedSpent)}
                                                         </td>
                                                         <td className="align-right">
                                                             <div className="cal-row-actions">
@@ -980,32 +1283,38 @@ export default function Custody() {
                                                         </small>
                                                     </div>
                                                     <strong className="warn">
-                                                        {formatCurrency(ps.outstanding)}
+                                                        {formatCurrency(
+                                                            ps.outstandingHeld +
+                                                                ps.outstandingBorrowed
+                                                        )}
                                                     </strong>
                                                 </div>
                                                 <div className="cs-mobile-stats">
                                                     <div>
-                                                        <span>Received</span>
-                                                        <strong>
-                                                            {formatCurrency(ps.totalReceived)}
+                                                        <span>Held Outstanding</span>
+                                                        <strong className="warn">
+                                                            {formatCurrency(ps.outstandingHeld)}
                                                         </strong>
                                                     </div>
                                                     <div>
-                                                        <span>Returned</span>
-                                                        <strong className="income">
-                                                            {formatCurrency(ps.totalReturned)}
-                                                        </strong>
-                                                    </div>
-                                                    <div>
-                                                        <span>Cash / Bank</span>
+                                                        <span>Held Cash / Bank</span>
                                                         <strong>
                                                             {formatCurrency(ps.cashHeld)} /{' '}
                                                             {formatCurrency(ps.bankHeld)}
                                                         </strong>
                                                     </div>
                                                     <div>
-                                                        <span>Active Holdings</span>
-                                                        <strong>{ps.activeHoldingsCount}</strong>
+                                                        <span>Loan Outstanding</span>
+                                                        <strong className="expense">
+                                                            {formatCurrency(ps.outstandingBorrowed)}
+                                                        </strong>
+                                                    </div>
+                                                    <div>
+                                                        <span>Borrowed / Spent</span>
+                                                        <strong>
+                                                            {formatCurrency(ps.totalBorrowed)} /{' '}
+                                                            {formatCurrency(ps.borrowedSpent)}
+                                                        </strong>
                                                     </div>
                                                 </div>
                                                 <div className="cs-mobile-foot">
@@ -1049,29 +1358,78 @@ export default function Custody() {
                         </section>
                     )}
 
-                    {/* TAB 3: RECEIVE MONEY */}
-                    {activeTab === 'receive' && (
-                        <CustodyReceiveForm
-                            key={preselectPersonId ?? 'default'}
-                            userId={userId}
-                            people={people}
-                            accounts={accounts}
-                            tablesMissing={tablesMissing}
-                            preselectedPersonId={preselectPersonId}
-                            onPersonCreated={(p) =>
-                                setPeople((prev) =>
-                                    [...prev, p].sort((a, b) => a.name.localeCompare(b.name))
-                                )
-                            }
-                            onSuccess={(msg) => {
-                                setPreselectPersonId(undefined);
-                                refreshAll(msg);
-                                setActiveTab('holdings');
-                            }}
-                        />
+                    {/* TAB 3: MONEY HELD FOR OTHERS */}
+                    {activeTab === 'held' && (
+                        <div className="sp-analytics-stack">
+                            <CustodyReceiveForm
+                                key={preselectPersonId ?? 'default-held'}
+                                userId={userId}
+                                people={people}
+                                accounts={accounts}
+                                tablesMissing={tablesMissing}
+                                preselectedPersonId={preselectPersonId}
+                                onPersonCreated={(p) =>
+                                    setPeople((prev) =>
+                                        [...prev, p].sort((a, b) => a.name.localeCompare(b.name))
+                                    )
+                                }
+                                onSuccess={(msg) => {
+                                    setPreselectPersonId(undefined);
+                                    refreshAll(msg);
+                                }}
+                            />
+
+                            <CustodyHoldingsTable
+                                holdings={enrichedHoldings}
+                                onReturnHolding={(h) => {
+                                    setPreselectPersonId(h.person_id);
+                                    setPreselectHoldingId(h.id);
+                                    setActiveTab('return');
+                                }}
+                                onTransferHolding={(h) => {
+                                    setTransferModalHoldingId(h.id);
+                                    setTransferModalOpen(true);
+                                }}
+                                onViewPerson={(pid) => setViewingPersonId(pid)}
+                            />
+                        </div>
                     )}
 
-                    {/* TAB 4: RETURN MONEY & CASH <-> BANK TRANSFERS */}
+                    {/* TAB 4: MONEY BORROWED */}
+                    {activeTab === 'borrowed' && (
+                        <div className="sp-analytics-stack">
+                            <CustodyBorrowForm
+                                key={preselectPersonId ?? 'default-borrow'}
+                                userId={userId}
+                                people={people}
+                                accounts={accounts}
+                                tablesMissing={tablesMissing}
+                                preselectedPersonId={preselectPersonId}
+                                onPersonCreated={(p) =>
+                                    setPeople((prev) =>
+                                        [...prev, p].sort((a, b) => a.name.localeCompare(b.name))
+                                    )
+                                }
+                                onSuccess={(msg) => {
+                                    setPreselectPersonId(undefined);
+                                    refreshAll(msg);
+                                }}
+                            />
+
+                            <CustodyLoansTable
+                                loans={enrichedLoans}
+                                onRepayLoan={(l) => {
+                                    setPreselectPersonId(l.person_id);
+                                    setPreselectLoanId(l.id);
+                                    setActiveTab('repay');
+                                }}
+                                onSpendInSpendly={() => navigate('/spendly')}
+                                onViewPerson={(pid) => setViewingPersonId(pid)}
+                            />
+                        </div>
+                    )}
+
+                    {/* TAB 5: RETURN MONEY (HELD FOR OTHERS) & CASH <-> BANK TRANSFERS */}
                     {activeTab === 'return' && (
                         <div className="sp-analytics-stack">
                             <CustodyReturnForm
@@ -1090,7 +1448,6 @@ export default function Custody() {
                                     setPreselectPersonId(undefined);
                                     setPreselectHoldingId(undefined);
                                     refreshAll(msg);
-                                    setActiveTab('holdings');
                                 }}
                             />
 
@@ -1105,29 +1462,41 @@ export default function Custody() {
                         </div>
                     )}
 
-                    {/* TAB 5: ACTIVE HOLDINGS */}
-                    {activeTab === 'holdings' && (
-                        <CustodyHoldingsTable
-                            holdings={enrichedHoldings}
-                            onReturnHolding={(h) => {
-                                setPreselectPersonId(h.person_id);
-                                setPreselectHoldingId(h.id);
-                                setActiveTab('return');
-                            }}
-                            onTransferHolding={(h) => {
-                                setTransferModalHoldingId(h.id);
-                                setTransferModalOpen(true);
-                            }}
-                            onViewPerson={(pid) => setViewingPersonId(pid)}
-                        />
+                    {/* TAB 6: LOAN REPAYMENT */}
+                    {activeTab === 'repay' && (
+                        <div className="sp-analytics-stack">
+                            <CustodyRepaymentForm
+                                key={`${preselectPersonId ?? 'any'}-${preselectLoanId ?? 'any'}`}
+                                people={people}
+                                openLoans={openLoans}
+                                accounts={accounts}
+                                tablesMissing={tablesMissing}
+                                preselectedPersonId={preselectPersonId}
+                                preselectedLoanId={preselectLoanId}
+                                onSuccess={(msg) => {
+                                    setPreselectPersonId(undefined);
+                                    setPreselectLoanId(undefined);
+                                    refreshAll(msg);
+                                }}
+                            />
+
+                            <CustodyLoansTable
+                                loans={enrichedLoans}
+                                onRepayLoan={(l) => {
+                                    setPreselectPersonId(l.person_id);
+                                    setPreselectLoanId(l.id);
+                                }}
+                                onSpendInSpendly={() => navigate('/spendly')}
+                                onViewPerson={(pid) => setViewingPersonId(pid)}
+                            />
+                        </div>
                     )}
 
-                    {/* TAB 6: TRANSACTION HISTORY */}
+                    {/* TAB 7: TRANSACTION HISTORY */}
                     {activeTab === 'history' && (
                         <CustodyTransactionsView
-                            transactions={transactions}
+                            activities={unifiedActivities}
                             people={people}
-                            accounts={accounts}
                             onViewTx={(tx) => setViewingTx(tx)}
                             onRequestReverse={(tx) => {
                                 setReversingTx(tx);
@@ -1138,11 +1507,12 @@ export default function Custody() {
                         />
                     )}
 
-                    {/* TAB 7: REPORTS */}
+                    {/* TAB 8: REPORTS */}
                     {activeTab === 'reports' && (
                         <CustodyReportsView
                             holdings={enrichedHoldings}
-                            transactions={transactions}
+                            loans={enrichedLoans}
+                            activities={unifiedActivities}
                             peopleMap={peopleMap}
                         />
                     )}
@@ -1249,7 +1619,7 @@ export default function Custody() {
                 </div>
             )}
 
-            {/* MODAL: PERSON DETAILS */}
+            {/* MODAL: PERSON DETAILS (HELD + BORROWED + HISTORY) */}
             {viewingPersonSummary && (
                 <div className="cal-modal-backdrop" onClick={() => setViewingPersonId(null)}>
                     <div
@@ -1273,21 +1643,22 @@ export default function Custody() {
                             </button>
                         </div>
 
+                        <h4 className="cs-modal-subhead">Money Held for This Person</h4>
                         <div className="cs-person-kpis">
                             <div>
-                                <span>Total Received</span>
+                                <span>Given to Keep</span>
                                 <strong>{formatCurrency(viewingPersonSummary.totalReceived)}</strong>
                             </div>
                             <div>
-                                <span>Total Returned</span>
+                                <span>Returned</span>
                                 <strong className="income">
                                     {formatCurrency(viewingPersonSummary.totalReturned)}
                                 </strong>
                             </div>
                             <div>
-                                <span>Outstanding</span>
+                                <span>Outstanding Held</span>
                                 <strong className="warn">
-                                    {formatCurrency(viewingPersonSummary.outstanding)}
+                                    {formatCurrency(viewingPersonSummary.outstandingHeld)}
                                 </strong>
                             </div>
                             <div>
@@ -1301,6 +1672,41 @@ export default function Custody() {
                             <div>
                                 <span>Active Holdings</span>
                                 <strong>{viewingPersonSummary.activeHoldingsCount}</strong>
+                            </div>
+                        </div>
+
+                        <h4 className="cs-modal-subhead">Money Borrowed from This Person</h4>
+                        <div className="cs-person-kpis">
+                            <div>
+                                <span>Total Borrowed</span>
+                                <strong>{formatCurrency(viewingPersonSummary.totalBorrowed)}</strong>
+                            </div>
+                            <div>
+                                <span>Loan Repaid</span>
+                                <strong className="income">
+                                    {formatCurrency(viewingPersonSummary.totalLoanRepaid)}
+                                </strong>
+                            </div>
+                            <div>
+                                <span>Loan Outstanding</span>
+                                <strong className="expense">
+                                    {formatCurrency(viewingPersonSummary.outstandingBorrowed)}
+                                </strong>
+                            </div>
+                            <div>
+                                <span>Borrowed (Cash / Bank)</span>
+                                <strong>
+                                    {formatCurrency(viewingPersonSummary.borrowedCashReceived)} /{' '}
+                                    {formatCurrency(viewingPersonSummary.borrowedBankReceived)}
+                                </strong>
+                            </div>
+                            <div>
+                                <span>Spent (Spendly)</span>
+                                <strong>{formatCurrency(viewingPersonSummary.borrowedSpent)}</strong>
+                            </div>
+                            <div>
+                                <span>Interest Paid</span>
+                                <strong>{formatCurrency(viewingPersonSummary.interestPaid)}</strong>
                             </div>
                         </div>
 
@@ -1324,7 +1730,7 @@ export default function Custody() {
                             Holdings ({viewingPersonSummary.holdings.length})
                         </h4>
                         {viewingPersonSummary.holdings.length === 0 ? (
-                            <div className="dash-empty-box compact">No holdings yet.</div>
+                            <div className="dash-empty-box compact">No safekeeping holdings.</div>
                         ) : (
                             <div className="cs-modal-list">
                                 {viewingPersonSummary.holdings.map((h) => (
@@ -1351,26 +1757,56 @@ export default function Custody() {
                         )}
 
                         <h4 className="cs-modal-subhead" style={{ marginTop: 12 }}>
-                            Transaction History ({viewingPersonSummary.transactions.length})
+                            Loans ({viewingPersonSummary.loans.length})
                         </h4>
-                        {viewingPersonSummary.transactions.length === 0 ? (
-                            <div className="dash-empty-box compact">No transactions yet.</div>
+                        {viewingPersonSummary.loans.length === 0 ? (
+                            <div className="dash-empty-box compact">No borrowed loans.</div>
                         ) : (
                             <div className="cs-modal-list">
-                                {viewingPersonSummary.transactions.slice(0, 12).map((tx) => (
-                                    <div key={tx.id} className="cs-modal-row">
+                                {viewingPersonSummary.loans.map((l) => (
+                                    <div key={l.id} className="cs-modal-row">
                                         <div>
                                             <strong>
-                                                {getCustodyTxTypeLabel(tx.transaction_type)}
-                                                {tx.is_reversed ? ' (Reversed)' : ''}
+                                                {l.purpose || 'Borrowed loan'} (
+                                                {getCustodyStatusLabel(l.effectiveStatus)})
                                             </strong>
                                             <small>
-                                                {formatShortDate(tx.transaction_date)} •{' '}
-                                                {getCustodyStorageLabel(tx.storage_location)}
-                                                {tx.notes ? ` • ${tx.notes}` : ''}
+                                                {formatShortDate(l.borrowed_date)} •{' '}
+                                                {l.storage_location === 'cash' ? 'Cash' : 'Bank'} •
+                                                Borrowed:{' '}
+                                                {formatCurrency(Number(l.principal_amount))} •
+                                                Spent: {formatCurrency(Number(l.amount_spent))} •
+                                                Repaid: {formatCurrency(Number(l.repaid_amount))}
                                             </small>
                                         </div>
-                                        <strong>{formatCurrency(Number(tx.amount))}</strong>
+                                        <strong className="expense">
+                                            {formatCurrency(l.outstandingPrincipal)}
+                                        </strong>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        <h4 className="cs-modal-subhead" style={{ marginTop: 12 }}>
+                            Complete History ({viewingPersonSummary.activities.length})
+                        </h4>
+                        {viewingPersonSummary.activities.length === 0 ? (
+                            <div className="dash-empty-box compact">No activities yet.</div>
+                        ) : (
+                            <div className="cs-modal-list">
+                                {viewingPersonSummary.activities.slice(0, 15).map((a) => (
+                                    <div key={a.id} className="cs-modal-row">
+                                        <div>
+                                            <strong>
+                                                {a.typeLabel}
+                                                {a.isReversed ? ' (Reversed)' : ''}
+                                            </strong>
+                                            <small>
+                                                {formatShortDate(a.date)} • {a.storageLabel}
+                                                {a.notes ? ` • ${a.notes}` : ''}
+                                            </small>
+                                        </div>
+                                        <strong>{formatCurrency(a.amount)}</strong>
                                     </div>
                                 ))}
                             </div>
@@ -1378,19 +1814,32 @@ export default function Custody() {
 
                         <div className="cal-modal-actions" style={{ marginTop: 14 }}>
                             {!viewingPersonSummary.person.is_archived && (
-                                <button
-                                    type="button"
-                                    className="dash-btn-primary"
-                                    onClick={() => {
-                                        setPreselectPersonId(viewingPersonSummary.person.id);
-                                        setViewingPersonId(null);
-                                        setActiveTab('receive');
-                                    }}
-                                >
-                                    Receive Money
-                                </button>
+                                <>
+                                    <button
+                                        type="button"
+                                        className="dash-btn-primary"
+                                        onClick={() => {
+                                            setPreselectPersonId(viewingPersonSummary.person.id);
+                                            setViewingPersonId(null);
+                                            setActiveTab('held');
+                                        }}
+                                    >
+                                        Receive Money
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="dash-btn-outline"
+                                        onClick={() => {
+                                            setPreselectPersonId(viewingPersonSummary.person.id);
+                                            setViewingPersonId(null);
+                                            setActiveTab('borrowed');
+                                        }}
+                                    >
+                                        Borrow Money
+                                    </button>
+                                </>
                             )}
-                            {viewingPersonSummary.outstanding > 0 && (
+                            {viewingPersonSummary.outstandingHeld > 0 && (
                                 <button
                                     type="button"
                                     className="dash-btn-outline"
@@ -1401,7 +1850,21 @@ export default function Custody() {
                                         setActiveTab('return');
                                     }}
                                 >
-                                    Return Money
+                                    Return Held
+                                </button>
+                            )}
+                            {viewingPersonSummary.outstandingBorrowed > 0 && (
+                                <button
+                                    type="button"
+                                    className="dash-btn-outline"
+                                    onClick={() => {
+                                        setPreselectPersonId(viewingPersonSummary.person.id);
+                                        setPreselectLoanId(undefined);
+                                        setViewingPersonId(null);
+                                        setActiveTab('repay');
+                                    }}
+                                >
+                                    Repay Loan
                                 </button>
                             )}
                         </div>
@@ -1528,7 +1991,7 @@ export default function Custody() {
                             <b>{getCustodyTxTypeLabel(reversingTx.transaction_type)}</b> of{' '}
                             <b>{formatCurrency(Number(reversingTx.amount))}</b> preserves audit
                             history by logging a compensatory reversal entry and restoring affected
-                            Cash/Bank balances atomically.
+                            Cash/Bank balances, holdings, or loans atomically.
                         </p>
 
                         <form className="sp-form" onSubmit={handleConfirmReverse}>
@@ -1563,12 +2026,6 @@ export default function Custody() {
                             </div>
                         </form>
                     </div>
-                </div>
-            )}
-
-            {!tablesMissing && people.length === 0 && !loading && activeTab === 'overview' && (
-                <div className="cs-helper-footer" style={{ display: 'none' }}>
-                    <ShieldCheck size={14} />
                 </div>
             )}
         </div>

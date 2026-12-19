@@ -439,8 +439,14 @@ export default function ReportsPeriodViews({ mode, unified }: ReportsPeriodViews
                             <option value="Borrowing Repayment">Borrowing Repayment</option>
                             <option value="Savings Contribution">Savings Contribution</option>
                             <option value="Savings Withdrawal">Savings Withdrawal</option>
-                            <option value="Custody Received">Custody Received</option>
-                            <option value="Custody Returned">Custody Returned</option>
+                            <option value="Money Received for Safekeeping">
+                                Money Received for Safekeeping
+                            </option>
+                            <option value="Money Returned to Owner">
+                                Money Returned to Owner
+                            </option>
+                            <option value="Money Borrowed">Money Borrowed</option>
+                            <option value="Loan Repayment">Loan Repayment</option>
                             <option value="Custody Transfer">Custody Transfer</option>
                             <option value="Custody Reversal">Custody Reversal</option>
                             <option value="Internal Transfer">Internal Transfer</option>

@@ -4,6 +4,72 @@
     gap: 14px;
 }
 
+.cs-tagline {
+    letter-spacing: 0.06em;
+    font-weight: 600;
+    color: var(--monetra-accent, #176F88);
+    font-size: 11px;
+}
+
+.cs-attachment-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.cs-attachment-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #475569;
+}
+
+.cs-attachment-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.cs-file-input {
+    display: none;
+}
+
+.cs-file-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid #DCE4EE;
+    border-radius: 999px;
+    background: #F4F7FB;
+    font-size: 11px;
+    color: #111827;
+}
+
+.cs-file-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: transparent;
+    color: #DC5252;
+    cursor: pointer;
+    padding: 0;
+}
+
+.cs-confirm-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid #FDE68A;
+    border-radius: 10px;
+    background: #FFFBEB;
+    font-size: 12px;
+    color: #92400E;
+    cursor: pointer;
+}
+
 .cs-person-select-row {
     display: flex;
     align-items: flex-end;
@@ -65,6 +131,10 @@
     border: 1px solid #DCE4EE;
     border-radius: 10px;
     background: #F4F7FB;
+}
+
+.cs-holding-strip.cs-loan-strip {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .cs-holding-strip > div {
@@ -216,12 +286,14 @@
     color: #176F88;
 }
 
-.cs-status-pill.partially_returned {
+.cs-status-pill.partially_returned,
+.cs-status-pill.partially_repaid {
     background: #FFFBEB;
     color: #D97706;
 }
 
-.cs-status-pill.fully_returned {
+.cs-status-pill.fully_returned,
+.cs-status-pill.fully_repaid {
     background: #DCFCE7;
     color: #059669;
 }
@@ -287,7 +359,7 @@
 
 .cs-report-kpis {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
 }
 
@@ -460,6 +532,7 @@
     .cs-filter-row,
     .cs-tx-filters,
     .cs-holding-strip,
+    .cs-holding-strip.cs-loan-strip,
     .cs-impact-grid,
     .cs-person-kpis,
     .cs-report-kpis {

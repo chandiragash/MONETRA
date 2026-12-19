@@ -48,7 +48,21 @@ export interface ExpenseRecord {
     available_deducted?: number | null;
     savings_deducted?: number | null;
     deduction_breakdown?: ExpenseDeductionBreakdown | null;
+    funding_source?: 'personal' | 'borrowed' | string;
+    custody_loan_id?: string | null;
     created_at?: string;
+}
+
+export interface SpendlyBorrowedLoanOption {
+    id: string;
+    person_id: string;
+    lender_name: string;
+    principal_amount: number;
+    amount_spent: number;
+    repaid_amount: number;
+    storage_location: AccountKind;
+    borrowed_date: string;
+    purpose: string | null;
 }
 
 export interface ExpenseCategoryRecord {
@@ -88,6 +102,8 @@ export interface ExpenseInput {
     description?: string;
     receipt_path?: string | null;
     recurring_id?: string | null;
+    funding_source?: 'personal' | 'borrowed';
+    custody_loan_id?: string | null;
 }
 
 export interface RecurringInput {
@@ -167,10 +183,11 @@ export async function fetchSpendlyData(userId: string): Promise<{
     categories: ExpenseCategoryRecord[];
     recurring: RecurringExpenseRecord[];
     accounts: AccountRecord[];
+    borrowedLoans: SpendlyBorrowedLoanOption[];
     tablesMissing: boolean;
     error: string | null;
 }> {
-    const [txRes, catRes, recRes, accRes] = await Promise.all([
+    const [txRes, catRes, recRes, accRes, loansRes, peopleRes] = await Promise.all([
         supabase
             .from('transactions')
             .select('*')
@@ -188,6 +205,13 @@ export async function fetchSpendlyData(userId: string): Promise<{
             .eq('user_id', userId)
             .order('next_due_date', { ascending: true }),
         supabase.from('accounts').select('*').eq('user_id', userId),
+        supabase
+            .from('custody_loans')
+            .select('*')
+            .eq('user_id', userId)
+            .neq('status', 'reversed')
+            .order('borrowed_date', { ascending: false }),
+        supabase.from('custody_people').select('id, name').eq('user_id', userId),
     ]);
 
     const missing =
@@ -210,6 +234,7 @@ export async function fetchSpendlyData(userId: string): Promise<{
             })),
             recurring: [],
             accounts: [],
+            borrowedLoans: [],
             tablesMissing: true,
             error: null,
         };
@@ -243,11 +268,42 @@ export async function fetchSpendlyData(userId: string): Promise<{
         }
     }
 
+    const peopleMap = new Map<string, string>(
+        (!isMissingRelation(peopleRes.error)
+            ? ((peopleRes.data as { id: string; name: string }[]) ?? [])
+            : []
+        ).map((p) => [p.id, p.name])
+    );
+
+    const borrowedLoans: SpendlyBorrowedLoanOption[] = isMissingRelation(loansRes.error)
+        ? []
+        : (
+              (loansRes.data as {
+                  id: string;
+                  person_id: string;
+                  principal_amount: number;
+                  amount_spent: number;
+                  repaid_amount: number;
+                  storage_location: AccountKind;
+                  borrowed_date: string;
+                  purpose: string | null;
+              }[]) ?? []
+          )
+              .filter(
+                  (l) =>
+                      Number(l.principal_amount || 0) - Number(l.amount_spent || 0) > 0
+              )
+              .map((l) => ({
+                  ...l,
+                  lender_name: peopleMap.get(l.person_id) ?? 'Lender',
+              }));
+
     return {
         expenses: (txRes.data as ExpenseRecord[]) ?? [],
         categories,
         recurring: (recRes.data as RecurringExpenseRecord[]) ?? [],
         accounts: (accRes.data as AccountRecord[]) ?? [],
+        borrowedLoans,
         tablesMissing: false,
         error: firstError,
     };
@@ -293,6 +349,8 @@ export async function createExpense(
             p_receipt_path: input.receipt_path ?? null,
             p_recurring_id: input.recurring_id ?? null,
             p_client_request_id: clientRequestId ?? null,
+            p_funding_source: input.funding_source ?? 'personal',
+            p_custody_loan_id: input.custody_loan_id ?? null,
         }
     );
 

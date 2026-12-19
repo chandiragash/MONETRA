@@ -1,12 +1,18 @@
 import {
     deriveCustodyHoldingStatus,
+    deriveCustodyLoanStatus,
     getCustodyStatusLabel,
     getCustodyStorageLabel,
     getCustodyTxTypeLabel,
+    type CustodyBorrowedExpenseRow,
     type CustodyHoldingRow,
     type CustodyHoldingStatus,
+    type CustodyLoanRow,
+    type CustodyLoanStatus,
     type CustodyPersonRow,
+    type CustodyRepaymentRow,
     type CustodyTransactionRow,
+    type CustodyTxType,
 } from '../services/custodyService';
 import type { AccountRecord } from './financialCalculations';
 
@@ -16,51 +22,122 @@ export interface EnrichedCustodyHolding extends CustodyHoldingRow {
     effectiveStatus: CustodyHoldingStatus;
 }
 
+export interface EnrichedCustodyLoan extends CustodyLoanRow {
+    personName: string;
+    outstandingPrincipal: number;
+    unspentAmount: number;
+    remainingExplicitInterest: number;
+    effectiveStatus: CustodyLoanStatus;
+}
+
+export interface UnifiedCustodyActivity {
+    id: string;
+    originalId: string;
+    date: string;
+    personId: string | null;
+    personName: string;
+    txType: CustodyTxType;
+    typeLabel: string;
+    amount: number;
+    storageLabel: string;
+    accountLabel: string;
+    notes: string | null;
+    isReversed: boolean;
+    sourceKind: 'custody_tx' | 'spendly_borrowed';
+    holdingId: string | null;
+    loanId: string | null;
+    rawTx?: CustodyTransactionRow;
+}
+
 export interface PersonCustodySummary {
     person: CustodyPersonRow;
+    // Money Held for Others
     totalReceived: number;
     totalReturned: number;
-    outstanding: number;
+    outstandingHeld: number;
     cashHeld: number;
     bankHeld: number;
     activeHoldingsCount: number;
+    // Money Borrowed from Others
+    totalBorrowed: number;
+    totalLoanRepaid: number;
+    outstandingBorrowed: number;
+    borrowedCashReceived: number;
+    borrowedBankReceived: number;
+    borrowedSpent: number;
+    interestPaid: number;
+    activeLoansCount: number;
+    // Linked records
     holdings: EnrichedCustodyHolding[];
-    transactions: CustodyTransactionRow[];
+    loans: EnrichedCustodyLoan[];
+    activities: UnifiedCustodyActivity[];
 }
 
 export interface CustodyOverviewSummary {
     totalMoneyHeld: number;
     cashHeld: number;
     bankHeld: number;
-    cashPct: number;
-    bankPct: number;
-    totalPeople: number;
+    cashHeldPct: number;
+    bankHeldPct: number;
+    totalMoneyBorrowedOutstanding: number;
+    borrowedReceivedCash: number;
+    borrowedReceivedBank: number;
+    borrowedCashOutstanding: number;
+    borrowedBankOutstanding: number;
+    totalBorrowedPrincipal: number;
+    totalBorrowedSpent: number;
+    totalInterestPaid: number;
+    totalReturned: number;
+    totalLoanRepaid: number;
+    returnedCash: number;
+    returnedBank: number;
+    repaidCash: number;
+    repaidBank: number;
+    activePeopleCount: number;
     activeHoldingsCount: number;
-    overdueHoldingsCount: number;
+    activeLoansCount: number;
     overdueAmount: number;
-    returnedThisMonth: number;
-    totalReceivedNet: number;
-    totalReturnedNet: number;
+    overdueHoldingsCount: number;
+    overdueLoansCount: number;
 }
 
 export interface CustodyReportMetrics {
-    totalReceived: number;
-    totalReturned: number;
-    currentOutstanding: number;
+    totalHeldReceived: number;
+    totalHeldReturned: number;
+    currentHeldOutstanding: number;
     cashHeld: number;
     bankHeld: number;
-    personWiseOutstanding: {
+    totalBorrowed: number;
+    totalLoanRepaid: number;
+    currentBorrowedOutstanding: number;
+    borrowedCashReceived: number;
+    borrowedBankReceived: number;
+    borrowedSpent: number;
+    interestPaid: number;
+    personWiseSummary: {
         personId: string;
         personName: string;
-        received: number;
-        returned: number;
-        outstanding: number;
+        heldReceived: number;
+        heldReturned: number;
+        heldOutstanding: number;
         cashHeld: number;
         bankHeld: number;
+        borrowedPrincipal: number;
+        loanRepaid: number;
+        borrowedOutstanding: number;
+        borrowedSpent: number;
     }[];
-    monthlyReceipts: { ym: string; label: string; amount: number }[];
-    monthlyReturns: { ym: string; label: string; amount: number }[];
+    monthlyActivities: {
+        ym: string;
+        label: string;
+        heldReceived: number;
+        heldReturned: number;
+        borrowed: number;
+        loanRepaid: number;
+        borrowedSpent: number;
+    }[];
     overdueHoldings: EnrichedCustodyHolding[];
+    overdueLoans: EnrichedCustodyLoan[];
 }
 
 function escapeCsvCell(val: string | number | null | undefined): string {
@@ -71,7 +148,11 @@ function escapeCsvCell(val: string | number | null | undefined): string {
     return s;
 }
 
-function triggerCsvDownload(filename: string, headers: string[], rows: (string | number)[][]): void {
+function triggerCsvDownload(
+    filename: string,
+    headers: string[],
+    rows: (string | number)[][]
+): void {
     const csvLines = [
         headers.map(escapeCsvCell).join(','),
         ...rows.map((r) => r.map(escapeCsvCell).join(',')),
@@ -98,8 +179,10 @@ export function enrichCustodyHoldings(
         const outstandingAmount =
             effectiveStatus === 'reversed'
                 ? 0
-                : Math.max(0, Number(h.original_amount || 0) - Number(h.returned_amount || 0));
-
+                : Math.max(
+                      0,
+                      Number(h.original_amount || 0) - Number(h.returned_amount || 0)
+                  );
         return {
             ...h,
             personName: peopleMap.get(h.person_id)?.name ?? 'Unknown Person',
@@ -109,82 +192,276 @@ export function enrichCustodyHoldings(
     });
 }
 
+export function enrichCustodyLoans(
+    loans: CustodyLoanRow[],
+    peopleMap: Map<string, CustodyPersonRow>
+): EnrichedCustodyLoan[] {
+    return loans.map((l) => {
+        const effectiveStatus = deriveCustodyLoanStatus(l);
+        const outstandingPrincipal =
+            effectiveStatus === 'reversed'
+                ? 0
+                : Math.max(0, Number(l.principal_amount || 0) - Number(l.repaid_amount || 0));
+        const unspentAmount =
+            effectiveStatus === 'reversed'
+                ? 0
+                : Math.max(0, Number(l.principal_amount || 0) - Number(l.amount_spent || 0));
+        const remainingExplicitInterest = Math.max(
+            0,
+            Number(l.explicit_interest_due || 0) - Number(l.interest_paid || 0)
+        );
+        return {
+            ...l,
+            personName: peopleMap.get(l.person_id)?.name ?? 'Unknown Lender',
+            outstandingPrincipal,
+            unspentAmount,
+            remainingExplicitInterest,
+            effectiveStatus,
+        };
+    });
+}
+
+export function buildUnifiedCustodyActivities(
+    transactions: CustodyTransactionRow[],
+    borrowedExpenses: CustodyBorrowedExpenseRow[],
+    loansMap: Map<string, EnrichedCustodyLoan>,
+    peopleMap: Map<string, CustodyPersonRow>,
+    accountsMap: Map<string, AccountRecord>
+): UnifiedCustodyActivity[] {
+    const items: UnifiedCustodyActivity[] = [];
+
+    for (const tx of transactions) {
+        const personName = tx.person_id
+            ? peopleMap.get(tx.person_id)?.name ?? 'Unknown Person'
+            : 'Custody Pool';
+        const acct = tx.account_id ? accountsMap.get(tx.account_id) : undefined;
+        const accountLabel = acct
+            ? acct.account_type === 'bank'
+                ? 'Bank Account'
+                : 'Cash Wallet'
+            : tx.storage_location === 'cash'
+              ? 'Cash Wallet'
+              : tx.storage_location === 'bank'
+                ? 'Bank Account'
+                : 'Cash ↔ Bank';
+
+        items.push({
+            id: `ct-${tx.id}`,
+            originalId: tx.id,
+            date: (tx.transaction_date || '').slice(0, 10),
+            personId: tx.person_id,
+            personName,
+            txType: tx.transaction_type,
+            typeLabel: getCustodyTxTypeLabel(tx.transaction_type),
+            amount: Number(tx.amount || 0),
+            storageLabel: getCustodyStorageLabel(tx.storage_location),
+            accountLabel,
+            notes: tx.notes ?? null,
+            isReversed: tx.is_reversed,
+            sourceKind: 'custody_tx',
+            holdingId: tx.holding_id,
+            loanId: tx.loan_id ?? null,
+            rawTx: tx,
+        });
+    }
+
+    for (const exp of borrowedExpenses) {
+        const loan = exp.custody_loan_id ? loansMap.get(exp.custody_loan_id) : undefined;
+        const personId = loan?.person_id ?? null;
+        const personName = loan?.personName ?? 'Borrowed Loan';
+        const acctLoc = exp.account_type === 'cash' ? 'Cash' : exp.account_type === 'bank' ? 'Bank' : 'Account';
+
+        items.push({
+            id: `sp-${exp.id}`,
+            originalId: exp.id,
+            date: (exp.transaction_date || '').slice(0, 10),
+            personId,
+            personName,
+            txType: 'borrowed_spending',
+            typeLabel: 'Borrowed Money Spending',
+            amount: Number(exp.amount || 0),
+            storageLabel: acctLoc,
+            accountLabel: `${acctLoc} (${exp.category})`,
+            notes: exp.title + (exp.description ? ` — ${exp.description}` : ''),
+            isReversed: false,
+            sourceKind: 'spendly_borrowed',
+            holdingId: null,
+            loanId: exp.custody_loan_id,
+        });
+    }
+
+    return items.sort((a, b) => b.date.localeCompare(a.date));
+}
+
 export function computeCustodyOverview(
     people: CustodyPersonRow[],
-    enrichedHoldings: EnrichedCustodyHolding[],
+    holdings: EnrichedCustodyHolding[],
+    loans: EnrichedCustodyLoan[],
+    repayments: CustodyRepaymentRow[],
     transactions: CustodyTransactionRow[]
 ): CustodyOverviewSummary {
-    const currentMonth = new Date().toISOString().slice(0, 7);
-
-    const openHoldings = enrichedHoldings.filter(
-        (h) => h.effectiveStatus !== 'reversed' && h.outstandingAmount > 0
-    );
-
+    const validHoldings = holdings.filter((h) => h.effectiveStatus !== 'reversed');
+    const openHoldings = validHoldings.filter((h) => h.outstandingAmount > 0);
     const cashHeld = openHoldings.reduce((s, h) => s + Number(h.cash_held || 0), 0);
     const bankHeld = openHoldings.reduce((s, h) => s + Number(h.bank_held || 0), 0);
     const totalMoneyHeld = cashHeld + bankHeld;
 
-    const cashPct = totalMoneyHeld > 0 ? Math.round((cashHeld / totalMoneyHeld) * 100) : 0;
-    const bankPct = totalMoneyHeld > 0 ? 100 - cashPct : 0;
+    const validLoans = loans.filter((l) => l.effectiveStatus !== 'reversed');
+    const openLoans = validLoans.filter((l) => l.outstandingPrincipal > 0);
+    const totalMoneyBorrowedOutstanding = openLoans.reduce(
+        (s, l) => s + l.outstandingPrincipal,
+        0
+    );
+    const totalBorrowedPrincipal = validLoans.reduce(
+        (s, l) => s + Number(l.principal_amount || 0),
+        0
+    );
+    const totalBorrowedSpent = validLoans.reduce(
+        (s, l) => s + Number(l.amount_spent || 0),
+        0
+    );
+    const totalInterestPaid = validLoans.reduce(
+        (s, l) => s + Number(l.interest_paid || 0),
+        0
+    );
 
-    const overdueList = openHoldings.filter((h) => h.effectiveStatus === 'overdue');
-    const overdueAmount = overdueList.reduce((s, h) => s + h.outstandingAmount, 0);
+    const borrowedReceivedCash = validLoans
+        .filter((l) => l.storage_location === 'cash')
+        .reduce((s, l) => s + Number(l.principal_amount || 0), 0);
+    const borrowedReceivedBank = validLoans
+        .filter((l) => l.storage_location === 'bank')
+        .reduce((s, l) => s + Number(l.principal_amount || 0), 0);
 
-    const validHoldings = enrichedHoldings.filter((h) => h.effectiveStatus !== 'reversed');
-    const totalReceivedNet = validHoldings.reduce((s, h) => s + Number(h.original_amount || 0), 0);
-    const totalReturnedNet = validHoldings.reduce((s, h) => s + Number(h.returned_amount || 0), 0);
+    const borrowedCashOutstanding = openLoans
+        .filter((l) => l.storage_location === 'cash')
+        .reduce((s, l) => s + l.outstandingPrincipal, 0);
+    const borrowedBankOutstanding = openLoans
+        .filter((l) => l.storage_location === 'bank')
+        .reduce((s, l) => s + l.outstandingPrincipal, 0);
 
-    const returnedThisMonth = transactions
+    const totalReturned = validHoldings.reduce(
+        (s, h) => s + Number(h.returned_amount || 0),
+        0
+    );
+    const totalLoanRepaid = validLoans.reduce(
+        (s, l) => s + Number(l.repaid_amount || 0),
+        0
+    );
+
+    const returnedCash = transactions
         .filter(
             (tx) =>
-                tx.transaction_type === 'money_returned' &&
                 !tx.is_reversed &&
-                (tx.transaction_date || '').startsWith(currentMonth)
+                tx.transaction_type === 'money_returned' &&
+                tx.storage_location === 'cash'
         )
         .reduce((s, tx) => s + Number(tx.amount || 0), 0);
+    const returnedBank = transactions
+        .filter(
+            (tx) =>
+                !tx.is_reversed &&
+                tx.transaction_type === 'money_returned' &&
+                tx.storage_location === 'bank'
+        )
+        .reduce((s, tx) => s + Number(tx.amount || 0), 0);
+
+    const activeRepayments = repayments.filter((r) => !r.is_reversed);
+    const repaidCash = activeRepayments
+        .filter((r) => r.payment_method === 'cash')
+        .reduce((s, r) => s + Number(r.principal_paid || 0), 0);
+    const repaidBank = activeRepayments
+        .filter((r) => r.payment_method === 'bank')
+        .reduce((s, r) => s + Number(r.principal_paid || 0), 0);
+
+    const overdueHoldings = openHoldings.filter((h) => h.effectiveStatus === 'overdue');
+    const overdueLoans = openLoans.filter((l) => l.effectiveStatus === 'overdue');
+    const overdueAmount =
+        overdueHoldings.reduce((s, h) => s + h.outstandingAmount, 0) +
+        overdueLoans.reduce((s, l) => s + l.outstandingPrincipal, 0);
+
+    const cashHeldPct = totalMoneyHeld > 0 ? Math.round((cashHeld / totalMoneyHeld) * 100) : 0;
 
     return {
         totalMoneyHeld,
         cashHeld,
         bankHeld,
-        cashPct,
-        bankPct,
-        totalPeople: people.filter((p) => !p.is_archived).length,
+        cashHeldPct,
+        bankHeldPct: totalMoneyHeld > 0 ? 100 - cashHeldPct : 0,
+        totalMoneyBorrowedOutstanding,
+        borrowedReceivedCash,
+        borrowedReceivedBank,
+        borrowedCashOutstanding,
+        borrowedBankOutstanding,
+        totalBorrowedPrincipal,
+        totalBorrowedSpent,
+        totalInterestPaid,
+        totalReturned,
+        totalLoanRepaid,
+        returnedCash,
+        returnedBank,
+        repaidCash,
+        repaidBank,
+        activePeopleCount: people.filter((p) => !p.is_archived).length,
         activeHoldingsCount: openHoldings.length,
-        overdueHoldingsCount: overdueList.length,
+        activeLoansCount: openLoans.length,
         overdueAmount,
-        returnedThisMonth,
-        totalReceivedNet,
-        totalReturnedNet,
+        overdueHoldingsCount: overdueHoldings.length,
+        overdueLoansCount: overdueLoans.length,
     };
 }
 
 export function computePersonSummaries(
     people: CustodyPersonRow[],
-    enrichedHoldings: EnrichedCustodyHolding[],
-    transactions: CustodyTransactionRow[]
+    holdings: EnrichedCustodyHolding[],
+    loans: EnrichedCustodyLoan[],
+    activities: UnifiedCustodyActivity[]
 ): PersonCustodySummary[] {
     return people.map((person) => {
-        const personHoldings = enrichedHoldings.filter((h) => h.person_id === person.id);
-        const nonReversed = personHoldings.filter((h) => h.effectiveStatus !== 'reversed');
-        const totalReceived = nonReversed.reduce((s, h) => s + Number(h.original_amount || 0), 0);
-        const totalReturned = nonReversed.reduce((s, h) => s + Number(h.returned_amount || 0), 0);
-        const cashHeld = nonReversed.reduce((s, h) => s + Number(h.cash_held || 0), 0);
-        const bankHeld = nonReversed.reduce((s, h) => s + Number(h.bank_held || 0), 0);
-        const outstanding = Math.max(0, totalReceived - totalReturned);
-        const activeHoldingsCount = nonReversed.filter((h) => h.outstandingAmount > 0).length;
-        const personTxs = transactions.filter((tx) => tx.person_id === person.id);
+        const personHoldings = holdings.filter((h) => h.person_id === person.id);
+        const validH = personHoldings.filter((h) => h.effectiveStatus !== 'reversed');
+        const totalReceived = validH.reduce((s, h) => s + Number(h.original_amount || 0), 0);
+        const totalReturned = validH.reduce((s, h) => s + Number(h.returned_amount || 0), 0);
+        const cashHeld = validH.reduce((s, h) => s + Number(h.cash_held || 0), 0);
+        const bankHeld = validH.reduce((s, h) => s + Number(h.bank_held || 0), 0);
+        const outstandingHeld = Math.max(0, totalReceived - totalReturned);
+        const activeHoldingsCount = validH.filter((h) => h.outstandingAmount > 0).length;
+
+        const personLoans = loans.filter((l) => l.person_id === person.id);
+        const validL = personLoans.filter((l) => l.effectiveStatus !== 'reversed');
+        const totalBorrowed = validL.reduce((s, l) => s + Number(l.principal_amount || 0), 0);
+        const totalLoanRepaid = validL.reduce((s, l) => s + Number(l.repaid_amount || 0), 0);
+        const borrowedSpent = validL.reduce((s, l) => s + Number(l.amount_spent || 0), 0);
+        const interestPaid = validL.reduce((s, l) => s + Number(l.interest_paid || 0), 0);
+        const borrowedCashReceived = validL
+            .filter((l) => l.storage_location === 'cash')
+            .reduce((s, l) => s + Number(l.principal_amount || 0), 0);
+        const borrowedBankReceived = validL
+            .filter((l) => l.storage_location === 'bank')
+            .reduce((s, l) => s + Number(l.principal_amount || 0), 0);
+        const outstandingBorrowed = Math.max(0, totalBorrowed - totalLoanRepaid);
+        const activeLoansCount = validL.filter((l) => l.outstandingPrincipal > 0).length;
+
+        const personActivities = activities.filter((a) => a.personId === person.id);
 
         return {
             person,
             totalReceived,
             totalReturned,
-            outstanding,
+            outstandingHeld,
             cashHeld,
             bankHeld,
             activeHoldingsCount,
+            totalBorrowed,
+            totalLoanRepaid,
+            outstandingBorrowed,
+            borrowedCashReceived,
+            borrowedBankReceived,
+            borrowedSpent,
+            interestPaid,
+            activeLoansCount,
             holdings: personHoldings,
-            transactions: personTxs,
+            loans: personLoans,
+            activities: personActivities,
         };
     });
 }
@@ -198,8 +475,9 @@ function formatMonthLabel(ym: string): string {
 }
 
 export function computeCustodyReport(
-    enrichedHoldings: EnrichedCustodyHolding[],
-    transactions: CustodyTransactionRow[],
+    holdings: EnrichedCustodyHolding[],
+    loans: EnrichedCustodyLoan[],
+    activities: UnifiedCustodyActivity[],
     peopleMap: Map<string, CustodyPersonRow>,
     dateFrom: string,
     dateTo: string
@@ -211,88 +489,153 @@ export function computeCustodyReport(
         return true;
     };
 
-    const scopedTxs = transactions.filter((tx) => !tx.is_reversed && inRange(tx.transaction_date));
+    const scoped = activities.filter((a) => !a.isReversed && inRange(a.date));
 
-    let totalReceived = 0;
-    let totalReturned = 0;
-    const monthReceipts = new Map<string, number>();
-    const monthReturns = new Map<string, number>();
+    let totalHeldReceived = 0;
+    let totalHeldReturned = 0;
+    let totalBorrowed = 0;
+    let totalLoanRepaid = 0;
+    let borrowedSpent = 0;
+    let interestPaid = 0;
 
-    for (const tx of scopedTxs) {
-        const amt = Number(tx.amount || 0);
-        const ym = (tx.transaction_date || '').slice(0, 7);
-        if (tx.transaction_type === 'money_received') {
-            totalReceived += amt;
-            if (ym) monthReceipts.set(ym, (monthReceipts.get(ym) ?? 0) + amt);
-        } else if (tx.transaction_type === 'money_returned') {
-            totalReturned += amt;
-            if (ym) monthReturns.set(ym, (monthReturns.get(ym) ?? 0) + amt);
+    const monthMap = new Map<
+        string,
+        {
+            heldReceived: number;
+            heldReturned: number;
+            borrowed: number;
+            loanRepaid: number;
+            borrowedSpent: number;
         }
+    >();
+
+    for (const a of scoped) {
+        const ym = a.date.slice(0, 7);
+        const bucket = ym
+            ? monthMap.get(ym) ?? {
+                  heldReceived: 0,
+                  heldReturned: 0,
+                  borrowed: 0,
+                  loanRepaid: 0,
+                  borrowedSpent: 0,
+              }
+            : null;
+
+        if (a.txType === 'money_received') {
+            totalHeldReceived += a.amount;
+            if (bucket) bucket.heldReceived += a.amount;
+        } else if (a.txType === 'money_returned') {
+            totalHeldReturned += a.amount;
+            if (bucket) bucket.heldReturned += a.amount;
+        } else if (a.txType === 'money_borrowed') {
+            totalBorrowed += a.amount;
+            if (bucket) bucket.borrowed += a.amount;
+        } else if (a.txType === 'loan_repayment') {
+            totalLoanRepaid += a.amount;
+            if (bucket) bucket.loanRepaid += a.amount;
+        } else if (a.txType === 'borrowed_spending') {
+            borrowedSpent += a.amount;
+            if (bucket) bucket.borrowedSpent += a.amount;
+        } else if (a.txType === 'interest_payment') {
+            interestPaid += a.amount;
+        }
+
+        if (ym && bucket) monthMap.set(ym, bucket);
     }
 
-    const openHoldings = enrichedHoldings.filter(
+    const openHoldings = holdings.filter(
         (h) => h.effectiveStatus !== 'reversed' && h.outstandingAmount > 0
     );
     const cashHeld = openHoldings.reduce((s, h) => s + Number(h.cash_held || 0), 0);
     const bankHeld = openHoldings.reduce((s, h) => s + Number(h.bank_held || 0), 0);
-    const currentOutstanding = cashHeld + bankHeld;
+    const currentHeldOutstanding = cashHeld + bankHeld;
+
+    const validLoans = loans.filter((l) => l.effectiveStatus !== 'reversed');
+    const openLoans = validLoans.filter((l) => l.outstandingPrincipal > 0);
+    const currentBorrowedOutstanding = openLoans.reduce(
+        (s, l) => s + l.outstandingPrincipal,
+        0
+    );
+    const borrowedCashReceived = validLoans
+        .filter((l) => l.storage_location === 'cash')
+        .reduce((s, l) => s + Number(l.principal_amount || 0), 0);
+    const borrowedBankReceived = validLoans
+        .filter((l) => l.storage_location === 'bank')
+        .reduce((s, l) => s + Number(l.principal_amount || 0), 0);
 
     const personAgg = new Map<
         string,
-        {
-            personId: string;
-            personName: string;
-            received: number;
-            returned: number;
-            outstanding: number;
-            cashHeld: number;
-            bankHeld: number;
-        }
+        CustodyReportMetrics['personWiseSummary'][number]
     >();
 
-    for (const h of enrichedHoldings) {
-        if (h.effectiveStatus === 'reversed') continue;
-        const entry = personAgg.get(h.person_id) ?? {
-            personId: h.person_id,
-            personName: peopleMap.get(h.person_id)?.name ?? h.personName,
-            received: 0,
-            returned: 0,
-            outstanding: 0,
+    const ensurePerson = (personId: string, fallbackName: string) => {
+        const cur = personAgg.get(personId);
+        if (cur) return cur;
+        const created = {
+            personId,
+            personName: peopleMap.get(personId)?.name ?? fallbackName,
+            heldReceived: 0,
+            heldReturned: 0,
+            heldOutstanding: 0,
             cashHeld: 0,
             bankHeld: 0,
+            borrowedPrincipal: 0,
+            loanRepaid: 0,
+            borrowedOutstanding: 0,
+            borrowedSpent: 0,
         };
-        entry.received += Number(h.original_amount || 0);
-        entry.returned += Number(h.returned_amount || 0);
-        entry.outstanding += h.outstandingAmount;
-        entry.cashHeld += Number(h.cash_held || 0);
-        entry.bankHeld += Number(h.bank_held || 0);
-        personAgg.set(h.person_id, entry);
+        personAgg.set(personId, created);
+        return created;
+    };
+
+    for (const h of holdings) {
+        if (h.effectiveStatus === 'reversed') continue;
+        const p = ensurePerson(h.person_id, h.personName);
+        p.heldReceived += Number(h.original_amount || 0);
+        p.heldReturned += Number(h.returned_amount || 0);
+        p.heldOutstanding += h.outstandingAmount;
+        p.cashHeld += Number(h.cash_held || 0);
+        p.bankHeld += Number(h.bank_held || 0);
     }
 
-    const personWiseOutstanding = Array.from(personAgg.values()).sort(
-        (a, b) => b.outstanding - a.outstanding
+    for (const l of validLoans) {
+        const p = ensurePerson(l.person_id, l.personName);
+        p.borrowedPrincipal += Number(l.principal_amount || 0);
+        p.loanRepaid += Number(l.repaid_amount || 0);
+        p.borrowedOutstanding += l.outstandingPrincipal;
+        p.borrowedSpent += Number(l.amount_spent || 0);
+    }
+
+    const personWiseSummary = Array.from(personAgg.values()).sort(
+        (a, b) =>
+            b.heldOutstanding + b.borrowedOutstanding - (a.heldOutstanding + a.borrowedOutstanding)
     );
 
-    const monthlyReceipts = Array.from(monthReceipts.entries())
+    const monthlyActivities = Array.from(monthMap.entries())
         .sort((a, b) => b[0].localeCompare(a[0]))
-        .map(([ym, amount]) => ({ ym, label: formatMonthLabel(ym), amount }));
-
-    const monthlyReturns = Array.from(monthReturns.entries())
-        .sort((a, b) => b[0].localeCompare(a[0]))
-        .map(([ym, amount]) => ({ ym, label: formatMonthLabel(ym), amount }));
-
-    const overdueHoldings = openHoldings.filter((h) => h.effectiveStatus === 'overdue');
+        .map(([ym, vals]) => ({
+            ym,
+            label: formatMonthLabel(ym),
+            ...vals,
+        }));
 
     return {
-        totalReceived,
-        totalReturned,
-        currentOutstanding,
+        totalHeldReceived,
+        totalHeldReturned,
+        currentHeldOutstanding,
         cashHeld,
         bankHeld,
-        personWiseOutstanding,
-        monthlyReceipts,
-        monthlyReturns,
-        overdueHoldings,
+        totalBorrowed,
+        totalLoanRepaid,
+        currentBorrowedOutstanding,
+        borrowedCashReceived,
+        borrowedBankReceived,
+        borrowedSpent,
+        interestPaid,
+        personWiseSummary,
+        monthlyActivities,
+        overdueHoldings: openHoldings.filter((h) => h.effectiveStatus === 'overdue'),
+        overdueLoans: openLoans.filter((l) => l.effectiveStatus === 'overdue'),
     };
 }
 
@@ -306,7 +649,7 @@ export function exportCustodyHoldingsToCsv(holdings: EnrichedCustodyHolding[]): 
         'Cash Held',
         'Bank Held',
         'Received Date',
-        'Expected Return Date',
+        'Expected Collection Date',
         'Status',
     ];
     const rows = holdings.map((h) => [
@@ -321,43 +664,77 @@ export function exportCustodyHoldingsToCsv(holdings: EnrichedCustodyHolding[]): 
         h.expected_return_date || '',
         getCustodyStatusLabel(h.effectiveStatus),
     ]);
-    const today = new Date().toISOString().slice(0, 10);
-    triggerCsvDownload(`monetra-custody-holdings-${today}.csv`, headers, rows);
+    triggerCsvDownload(
+        `monetra-custody-holdings-${new Date().toISOString().slice(0, 10)}.csv`,
+        headers,
+        rows
+    );
 }
 
-export function exportCustodyTransactionsToCsv(
-    transactions: CustodyTransactionRow[],
-    peopleMap: Map<string, CustodyPersonRow>,
-    accountsMap: Map<string, AccountRecord>
-): void {
+export function exportCustodyLoansToCsv(loans: EnrichedCustodyLoan[]): void {
+    const headers = [
+        'Lender',
+        'Purpose',
+        'Borrowed Principal',
+        'Amount Spent',
+        'Principal Repaid',
+        'Outstanding Loan',
+        'Interest Paid',
+        'Interest Rate (%)',
+        'Received Into',
+        'Borrowed Date',
+        'Expected Repayment Date',
+        'Status',
+    ];
+    const rows = loans.map((l) => [
+        l.personName,
+        l.purpose || '',
+        Number(l.principal_amount || 0).toFixed(2),
+        Number(l.amount_spent || 0).toFixed(2),
+        Number(l.repaid_amount || 0).toFixed(2),
+        l.outstandingPrincipal.toFixed(2),
+        Number(l.interest_paid || 0).toFixed(2),
+        l.interest_rate != null ? String(l.interest_rate) : '',
+        l.storage_location === 'cash' ? 'Cash' : 'Bank',
+        l.borrowed_date,
+        l.expected_repayment_date || '',
+        getCustodyStatusLabel(l.effectiveStatus),
+    ]);
+    triggerCsvDownload(
+        `monetra-custody-loans-${new Date().toISOString().slice(0, 10)}.csv`,
+        headers,
+        rows
+    );
+}
+
+export function exportCustodyTransactionsToCsv(activities: UnifiedCustodyActivity[]): void {
     const headers = [
         'Transaction ID',
         'Date',
         'Person',
-        'Type',
+        'Transaction Type',
         'Amount',
         'Storage Location',
-        'Account',
+        'Account / Category',
         'Status',
         'Notes',
     ];
-    const rows = transactions.map((tx) => {
-        const acct = tx.account_id ? accountsMap.get(tx.account_id) : undefined;
-        const acctLabel = acct ? (acct.account_type === 'bank' ? 'Bank' : 'Cash') : '—';
-        return [
-            tx.id,
-            tx.transaction_date,
-            tx.person_id ? peopleMap.get(tx.person_id)?.name ?? 'Unknown' : 'Custody Pool',
-            getCustodyTxTypeLabel(tx.transaction_type),
-            Number(tx.amount || 0).toFixed(2),
-            getCustodyStorageLabel(tx.storage_location),
-            acctLabel,
-            tx.is_reversed ? 'Reversed' : 'Completed',
-            tx.notes || '',
-        ];
-    });
-    const today = new Date().toISOString().slice(0, 10);
-    triggerCsvDownload(`monetra-custody-transactions-${today}.csv`, headers, rows);
+    const rows = activities.map((a) => [
+        a.originalId,
+        a.date,
+        a.personName,
+        a.typeLabel,
+        a.amount.toFixed(2),
+        a.storageLabel,
+        a.accountLabel,
+        a.isReversed ? 'Reversed' : 'Completed',
+        a.notes || '',
+    ]);
+    triggerCsvDownload(
+        `monetra-custody-transactions-${new Date().toISOString().slice(0, 10)}.csv`,
+        headers,
+        rows
+    );
 }
 
 export function exportCustodyReportToCsv(
@@ -367,30 +744,45 @@ export function exportCustodyReportToCsv(
 ): void {
     const headers = [
         'Person',
-        'Total Received (All-Time)',
-        'Total Returned (All-Time)',
-        'Current Outstanding',
+        'Held Received',
+        'Held Returned',
+        'Held Outstanding',
         'Cash Held',
         'Bank Held',
+        'Borrowed Principal',
+        'Loan Repaid',
+        'Borrowed Outstanding',
+        'Borrowed Funds Spent',
     ];
     const rows: (string | number)[][] = [
         [
-            `Period Summary (${dateFrom || 'Start'} to ${dateTo || 'Present'})`,
-            report.totalReceived.toFixed(2),
-            report.totalReturned.toFixed(2),
-            report.currentOutstanding.toFixed(2),
+            `Period Totals (${dateFrom || 'Start'} to ${dateTo || 'Present'})`,
+            report.totalHeldReceived.toFixed(2),
+            report.totalHeldReturned.toFixed(2),
+            report.currentHeldOutstanding.toFixed(2),
             report.cashHeld.toFixed(2),
             report.bankHeld.toFixed(2),
+            report.totalBorrowed.toFixed(2),
+            report.totalLoanRepaid.toFixed(2),
+            report.currentBorrowedOutstanding.toFixed(2),
+            report.borrowedSpent.toFixed(2),
         ],
-        ...report.personWiseOutstanding.map((p) => [
+        ...report.personWiseSummary.map((p) => [
             p.personName,
-            p.received.toFixed(2),
-            p.returned.toFixed(2),
-            p.outstanding.toFixed(2),
+            p.heldReceived.toFixed(2),
+            p.heldReturned.toFixed(2),
+            p.heldOutstanding.toFixed(2),
             p.cashHeld.toFixed(2),
             p.bankHeld.toFixed(2),
+            p.borrowedPrincipal.toFixed(2),
+            p.loanRepaid.toFixed(2),
+            p.borrowedOutstanding.toFixed(2),
+            p.borrowedSpent.toFixed(2),
         ]),
     ];
-    const today = new Date().toISOString().slice(0, 10);
-    triggerCsvDownload(`monetra-custody-report-${today}.csv`, headers, rows);
+    triggerCsvDownload(
+        `monetra-custody-report-${new Date().toISOString().slice(0, 10)}.csv`,
+        headers,
+        rows
+    );
 }

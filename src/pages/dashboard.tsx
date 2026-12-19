@@ -38,6 +38,7 @@ const EMPTY_DATASET: DashboardDataset = {
     lendings: [],
     savingsGoals: [],
     custodyHoldings: [],
+    custodyLoans: [],
 };
 
 const TREND_PERIODS: { id: TrendPeriod; label: string }[] = [
@@ -410,20 +411,20 @@ export default function Dashboard() {
                             )}
                         </section>
 
-                        {/* MONEY HELD FOR OTHERS (CUSTODY LIABILITY) */}
+                        {/* CUSTODY & BORROWING LIABILITIES SUMMARY */}
                         <section
                             className="dash-card dash-custody-strip"
-                            aria-label="Money Held for Others"
+                            aria-label="Custody Liabilities Summary"
                         >
                             <div className="dash-card-head dash-card-head-wrap">
                                 <div>
                                     <span className="dash-icon-title">
                                         <HandCoins size={16} />
-                                        <h3>Money Held for Others</h3>
+                                        <h3>Custody — Money Held &amp; Borrowed</h3>
                                     </span>
                                     <small className="dash-custody-sub">
-                                        Custody liability — kept separate from personal income,
-                                        savings &amp; spendable balance
+                                        External obligations tracked separately from personal
+                                        income and savings
                                     </small>
                                 </div>
                                 <button
@@ -436,31 +437,55 @@ export default function Dashboard() {
                                 </button>
                             </div>
 
-                            <div className="dash-custody-metrics">
+                            <div className="dash-custody-metrics five">
                                 <div className="dash-custody-metric total">
-                                    <span>Total Custody</span>
+                                    <span>Money Held for Others</span>
                                     <strong>
                                         {loading
                                             ? '—'
                                             : formatCurrency(summary.totalCustodyLiability)}
                                     </strong>
                                     <small>
-                                        {summary.custodyHoldingsCount} active holding(s)
+                                        Cash: {formatCurrency(summary.custodyCashHeld)} • Bank:{' '}
+                                        {formatCurrency(summary.custodyBankHeld)}
+                                    </small>
+                                </div>
+                                <div className="dash-custody-metric borrowed">
+                                    <span>Borrowed Money Outstanding</span>
+                                    <strong>
+                                        {loading
+                                            ? '—'
+                                            : formatCurrency(summary.totalBorrowedOutstanding)}
+                                    </strong>
+                                    <small>
+                                        Cash: {formatCurrency(summary.borrowedCashOutstanding)} •
+                                        Bank: {formatCurrency(summary.borrowedBankOutstanding)}
                                     </small>
                                 </div>
                                 <div className="dash-custody-metric">
-                                    <span>Cash Held</span>
+                                    <span>Borrowed Funds Spent</span>
                                     <strong>
-                                        {loading ? '—' : formatCurrency(summary.custodyCashHeld)}
+                                        {loading
+                                            ? '—'
+                                            : formatCurrency(summary.totalBorrowedSpent)}
                                     </strong>
-                                    <small>Inside physical Cash balance</small>
+                                    <small>Tracked via Spendly expenses</small>
                                 </div>
                                 <div className="dash-custody-metric">
-                                    <span>Bank Held</span>
-                                    <strong>
-                                        {loading ? '—' : formatCurrency(summary.custodyBankHeld)}
+                                    <span>Loan Repayments</span>
+                                    <strong className="income">
+                                        {loading
+                                            ? '—'
+                                            : formatCurrency(summary.totalLoanRepayments)}
                                     </strong>
-                                    <small>Inside linked Bank balance</small>
+                                    <small>Principal repaid to lenders</small>
+                                </div>
+                                <div className="dash-custody-metric net">
+                                    <span>Net Personal Money</span>
+                                    <strong>
+                                        {loading ? '—' : formatCurrency(summary.netPersonalMoney)}
+                                    </strong>
+                                    <small>Total Money − Held − Borrowed</small>
                                 </div>
                             </div>
                         </section>
