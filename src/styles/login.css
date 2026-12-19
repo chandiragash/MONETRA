@@ -841,7 +841,7 @@ input {
 
 /* TABLET */
 
-@media (max-width: 1100px) and (min-width: 751px) {
+@media (max-width: 1100px) and (min-width: 768px) {
     .brand-panel {
         padding-left: 20px;
         padding-right: 20px;
@@ -874,9 +874,9 @@ input {
     }
 }
 
-/* MOBILE */
+/* MOBILE (below 768px — hide left promotional panel, center form cleanly) */
 
-@media (max-width: 750px) {
+@media (max-width: 767px) {
 
     html,
     body,
@@ -886,87 +886,39 @@ input {
     }
 
     body {
+        overflow-x: hidden;
         overflow-y: auto;
     }
 
+    .brand-panel {
+        display: none;
+    }
+
     .auth-container {
+        width: 100%;
         min-height: 100vh;
+        min-height: 100svh;
         display: flex;
         flex-direction: column;
-        overflow: visible;
-    }
-
-    .brand-panel {
-        min-height: auto;
-        padding: 30px 18px;
-    }
-
-    .brand-logo {
-        width: 62px;
-        height: 62px;
-    }
-
-    .brand-header h1 {
-        font-size: 33px;
-        letter-spacing: 6px;
-    }
-
-    .brand-divider {
-        margin: 15px auto;
-    }
-
-    .brand-main h2 {
-        font-size: 35px;
-    }
-
-    .brand-description {
-        font-size: 12px;
-    }
-
-    .feature-list {
-        margin-top: 20px;
-    }
-
-    .feature-item {
-        padding: 0 4px;
-    }
-
-    .feature-icon {
-        width: 39px;
-        height: 39px;
-    }
-
-    .feature-item strong {
-        font-size: 7px;
-        min-height: 30px;
-    }
-
-    .feature-item>span {
-        font-size: 8px;
-    }
-
-    .feature-item:not(:last-child)::after {
-        top: 25px;
-        height: 65px;
-    }
-
-    .brand-footer {
-        margin-top: 20px;
-    }
-
-    .brand-footer span:first-child,
-    .brand-footer span:last-child {
-        font-size: 8px;
+        align-items: stretch;
+        justify-content: center;
+        overflow-x: clip;
     }
 
     .form-panel {
-        min-height: auto;
-        padding: 25px 16px;
+        width: 100%;
+        min-height: 100vh;
+        min-height: 100svh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px 16px;
     }
 
     .login-card {
-        max-width: 500px;
-        padding: 27px 23px;
+        width: 100%;
+        max-width: 460px;
+        padding: 26px 22px;
         border-radius: 19px;
     }
 
@@ -975,7 +927,7 @@ input {
         align-items: center;
         justify-content: center;
         gap: 9px;
-        margin-bottom: 18px;
+        margin-bottom: 16px;
     }
 
     .mobile-brand img {
@@ -990,40 +942,26 @@ input {
         letter-spacing: 2px;
     }
 
+    .login-heading {
+        margin-bottom: 20px;
+    }
+
     .login-heading h2 {
         font-size: 24px;
+        margin: 10px 0 6px;
     }
 }
 
 /* SMALL MOBILE */
 
 @media (max-width: 400px) {
-    .brand-panel {
-        padding: 24px 12px;
-    }
-
-    .brand-header h1 {
-        font-size: 28px;
-    }
-
-    .brand-main h2 {
-        font-size: 30px;
-    }
-
-    .feature-item {
-        padding: 0 2px;
-    }
-
-    .feature-item strong {
-        font-size: 6px;
-    }
-
-    .feature-item>span {
-        font-size: 7px;
+    .form-panel {
+        padding: 16px 12px;
     }
 
     .login-card {
-        padding: 23px 17px;
+        padding: 22px 17px;
+        border-radius: 16px;
     }
 
     .login-heading h2 {

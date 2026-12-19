@@ -169,7 +169,7 @@ export default function Login() {
                     }
                 }
 
-                setMessage('Login successful! Redirecting...');
+                setMessage('Sign in successful! Redirecting...');
                 navigate(targetRoute, { replace: true });
             } else {
                 const { data, error } = await supabase.auth.signUp({

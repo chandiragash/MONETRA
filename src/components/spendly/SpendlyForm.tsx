@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Upload } from 'lucide-react';
+import { Info, ShieldAlert, Upload } from 'lucide-react';
 import {
     createExpense,
     PAYMENT_METHOD_OPTIONS,
@@ -12,20 +12,44 @@ import {
 import type { AccountKind, AccountRecord } from '../../utils/financialCalculations';
 import { formatCurrency } from '../../utils/financialCalculations';
 
+export interface ExpenseSuccessInfo {
+    message: string;
+    savingsUsed: boolean;
+    availableDeducted: number;
+    savingsDeducted: number;
+    remainingAvailable: number;
+    remainingSavings: number;
+}
+
 interface SpendlyFormProps {
     userId: string;
     categories: ExpenseCategoryRecord[];
     accounts: AccountRecord[];
+    availableToSpend: number;
+    reservedSavings: number;
     editingExpense: ExpenseRecord | null;
     tablesMissing: boolean;
-    onSuccess: (message: string) => void;
+    onSuccess: (message: string, fallbackInfo?: ExpenseSuccessInfo) => void;
     onCancelEdit: () => void;
+}
+
+function generateRequestUuid(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = Math.floor(Math.random() * 16);
+        const v = c === 'x' ? r : (r & 0x3) | 0x8;
+        return v.toString(16);
+    });
 }
 
 export default function SpendlyForm({
     userId,
     categories,
     accounts,
+    availableToSpend,
+    reservedSavings,
     editingExpense,
     tablesMissing,
     onSuccess,
@@ -52,12 +76,38 @@ export default function SpendlyForm({
     );
     const [description, setDescription] = useState(editingExpense?.description ?? '');
     const [receiptFile, setReceiptFile] = useState<File | null>(null);
+    const [clientRequestId, setClientRequestId] = useState<string>(() => generateRequestUuid());
 
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
 
     const cashBal = accounts.find((a) => a.account_type === 'cash')?.balance ?? 0;
     const bankBal = accounts.find((a) => a.account_type === 'bank')?.balance ?? 0;
+    const combinedBalance = Math.max(0, availableToSpend + reservedSavings);
+
+    const parsedAmount = Number(amount);
+    const hasPositiveAmount = Number.isFinite(parsedAmount) && parsedAmount > 0;
+    const usesAccountFunds = accountType !== 'none';
+
+    const previewAvailDeduct =
+        !editingExpense && usesAccountFunds && hasPositiveAmount
+            ? Math.min(parsedAmount, availableToSpend)
+            : 0;
+    const previewSavingsDeduct =
+        !editingExpense && usesAccountFunds && hasPositiveAmount
+            ? Math.max(0, Math.round((parsedAmount - previewAvailDeduct) * 100) / 100)
+            : 0;
+    const isInsufficientCombined =
+        !editingExpense &&
+        usesAccountFunds &&
+        hasPositiveAmount &&
+        parsedAmount > combinedBalance;
+    const willUseSavingsFallback =
+        !editingExpense &&
+        usesAccountFunds &&
+        hasPositiveAmount &&
+        !isInsufficientCombined &&
+        previewSavingsDeduct > 0;
 
     const handlePaymentMethodChange = (nextMethod: PaymentMethodId) => {
         setPaymentMethod(nextMethod);
@@ -94,6 +144,12 @@ export default function SpendlyForm({
         }
         if (!paymentMethod) {
             setError('Payment method is required.');
+            return;
+        }
+        if (isInsufficientCombined) {
+            setError(
+                `Insufficient combined balance (${formatCurrency(combinedBalance)}). Cannot cover ${formatCurrency(numAmount)} without partial or negative deduction.`
+            );
             return;
         }
 
@@ -135,16 +191,35 @@ export default function SpendlyForm({
                 }
                 onSuccess(`Updated expense "${payload.title}".`);
             } else {
-                const { error: createErr } = await createExpense(userId, payload);
-                if (createErr) {
-                    setError(createErr);
+                const result = await createExpense(userId, payload, clientRequestId);
+                if (result.error) {
+                    setError(result.error);
                     return;
                 }
                 setTitle('');
                 setAmount('');
                 setDescription('');
                 setReceiptFile(null);
-                onSuccess(`Added expense "${payload.title}" (${formatCurrency(numAmount)}).`);
+                setClientRequestId(generateRequestUuid());
+
+                const info: ExpenseSuccessInfo = {
+                    message:
+                        result.savingsDeducted > 0
+                            ? `Saved "${payload.title}" (${formatCurrency(
+                                  numAmount
+                              )}): ${formatCurrency(
+                                  result.availableDeducted
+                              )} from Available to Spend + ${formatCurrency(
+                                  result.savingsDeducted
+                              )} automatically from Savings.`
+                            : `Added expense "${payload.title}" (${formatCurrency(numAmount)}).`,
+                    savingsUsed: result.savingsDeducted > 0,
+                    availableDeducted: result.availableDeducted,
+                    savingsDeducted: result.savingsDeducted,
+                    remainingAvailable: result.remainingAvailable,
+                    remainingSavings: result.remainingSavings,
+                };
+                onSuccess(info.message, info);
             }
         } catch {
             setError('Unable to save expense. Please try again.');
@@ -283,6 +358,44 @@ export default function SpendlyForm({
                         />
                     </div>
                 </label>
+
+                {!editingExpense && usesAccountFunds && (
+                    <div className="sp-coverage-box">
+                        <div className="sp-coverage-stats">
+                            <span>
+                                Available to Spend: <strong>{formatCurrency(availableToSpend)}</strong>
+                            </span>
+                            <span>
+                                Savings Reserve: <strong>{formatCurrency(reservedSavings)}</strong>
+                            </span>
+                            <span>
+                                Combined Power: <strong>{formatCurrency(combinedBalance)}</strong>
+                            </span>
+                        </div>
+
+                        {willUseSavingsFallback && (
+                            <div className="sp-fallback-preview">
+                                <Info size={14} style={{ flexShrink: 0 }} />
+                                <span>
+                                    Available to Spend ({formatCurrency(availableToSpend)}) is lower
+                                    than {formatCurrency(parsedAmount)}. Deducting{' '}
+                                    <b>{formatCurrency(previewAvailDeduct)}</b> from Available to
+                                    Spend + <b>{formatCurrency(previewSavingsDeduct)}</b>{' '}
+                                    automatically from Savings (Remaining Savings:{' '}
+                                    <b>{formatCurrency(Math.max(0, reservedSavings - previewSavingsDeduct))}</b>).
+                                </span>
+                            </div>
+                        )}
+
+                        {isInsufficientCombined && (
+                            <div className="sp-alert error" style={{ marginTop: 6 }}>
+                                <ShieldAlert size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                                Combined balance ({formatCurrency(combinedBalance)}) is insufficient
+                                for {formatCurrency(parsedAmount)}. No partial deductions will be made.
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {error && <div className="sp-alert error">{error}</div>}
 

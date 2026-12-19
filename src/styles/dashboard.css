@@ -1619,6 +1619,7 @@
 .cal-setup-banner {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 10px;
     background: #FFFBEB;
     border: 1px solid #FDE68A;

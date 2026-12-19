@@ -21,7 +21,7 @@ import {
 import DashboardHeader from '../components/DashboardHeader';
 import Sidebar from '../components/Sidebar';
 import SpendlyCategories from '../components/spendly/SpendlyCategories';
-import SpendlyForm from '../components/spendly/SpendlyForm';
+import SpendlyForm, { type ExpenseSuccessInfo } from '../components/spendly/SpendlyForm';
 import { fetchDashboardDataset } from '../services/dashboardService';
 import {
     deleteExpense,
@@ -94,6 +94,7 @@ export default function Spendly() {
     const [error, setError] = useState<string | null>(null);
     const [tablesMissing, setTablesMissing] = useState(false);
     const [toast, setToast] = useState('');
+    const [fallbackNotice, setFallbackNotice] = useState<ExpenseSuccessInfo | null>(null);
 
     const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
     const [categories, setCategories] = useState<ExpenseCategoryRecord[]>([]);
@@ -464,6 +465,34 @@ export default function Spendly() {
                     {toast && (
                         <div className="sp-toast" role="status">
                             {toast}
+                        </div>
+                    )}
+
+                    {fallbackNotice && fallbackNotice.savingsUsed && (
+                        <div className="sp-fallback-banner" role="status">
+                            <div className="sp-fallback-banner-body">
+                                <Sparkles size={17} />
+                                <div>
+                                    <strong>Automatic Savings Fallback Applied</strong>
+                                    <p>
+                                        Available to Spend covered{' '}
+                                        {formatCurrency(fallbackNotice.availableDeducted)} and{' '}
+                                        {formatCurrency(fallbackNotice.savingsDeducted)} was
+                                        automatically deducted from Savings (Remaining Available:{' '}
+                                        {formatCurrency(fallbackNotice.remainingAvailable)},
+                                        Remaining Savings:{' '}
+                                        {formatCurrency(fallbackNotice.remainingSavings)}).
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                className="sp-fallback-dismiss"
+                                aria-label="Dismiss savings notification"
+                                onClick={() => setFallbackNotice(null)}
+                            >
+                                <X size={15} />
+                            </button>
                         </div>
                     )}
 
@@ -993,7 +1022,25 @@ export default function Spendly() {
                                             <tbody>
                                                 {pagedExpenses.map((exp) => (
                                                     <tr key={exp.id}>
-                                                        <td className="tx-name">{exp.title}</td>
+                                                        <td className="tx-name">
+                                                            <div>{exp.title}</div>
+                                                            {Number(exp.savings_deducted ?? 0) >
+                                                                0 && (
+                                                                <span className="sp-fallback-pill">
+                                                                    Avail:{' '}
+                                                                    {formatCurrency(
+                                                                        Number(
+                                                                            exp.available_deducted ??
+                                                                                0
+                                                                        )
+                                                                    )}{' '}
+                                                                    • Savings:{' '}
+                                                                    {formatCurrency(
+                                                                        Number(exp.savings_deducted)
+                                                                    )}
+                                                                </span>
+                                                            )}
+                                                        </td>
                                                         <td>{exp.category}</td>
                                                         <td>
                                                             {formatShortDate(exp.transaction_date)}
@@ -1086,10 +1133,17 @@ export default function Spendly() {
                             userId={userId}
                             categories={categories}
                             accounts={accounts}
+                            availableToSpend={dashSummary.availableToSpend}
+                            reservedSavings={dashSummary.reservedSavings}
                             editingExpense={editingExpense}
                             tablesMissing={tablesMissing}
-                            onSuccess={(msg) => {
+                            onSuccess={(msg, info) => {
                                 setEditingExpense(null);
+                                if (info?.savingsUsed) {
+                                    setFallbackNotice(info);
+                                } else {
+                                    setFallbackNotice(null);
+                                }
                                 refreshAll(msg);
                                 setActiveTab('all');
                             }}

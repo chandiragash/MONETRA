@@ -132,12 +132,12 @@ export default function AccountConvert() {
 
             if (!isActive()) return;
 
+            setAccounts(convRes.accounts);
+            setConversions(convRes.conversions);
+            setTablesMissing(convRes.tablesMissing);
+
             if (convRes.error) {
                 setError(convRes.error);
-            } else {
-                setAccounts(convRes.accounts);
-                setConversions(convRes.conversions);
-                setTablesMissing(convRes.tablesMissing);
             }
             setDashDataset(dashRes.dataset);
         } catch {
@@ -425,7 +425,7 @@ export default function AccountConvert() {
                     {tablesMissing && (
                         <div className="cal-setup-banner">
                             <AlertCircle size={16} />
-                            <span>
+                            <span style={{ flex: 1 }}>
                                 Conversion table &amp; atomic RPC are not yet created in Supabase.
                                 Run{' '}
                                 <code>
@@ -433,6 +433,14 @@ export default function AccountConvert() {
                                 </code>{' '}
                                 in Supabase SQL Editor to enable atomic conversions and history.
                             </span>
+                            <button
+                                type="button"
+                                className="dash-btn-outline"
+                                onClick={() => refreshAll()}
+                            >
+                                <RefreshCw size={14} />
+                                <span>Verify Setup</span>
+                            </button>
                         </div>
                     )}
 

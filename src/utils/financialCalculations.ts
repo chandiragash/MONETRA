@@ -31,6 +31,16 @@ export interface TransactionRecord {
     transaction_date: string;
     due_date?: string | null;
     person_name?: string | null;
+    available_deducted?: number | null;
+    savings_deducted?: number | null;
+    deduction_breakdown?: {
+        available_deducted?: number;
+        savings_deducted?: number;
+        remaining_available?: number;
+        remaining_savings?: number;
+        account_deductions?: { bank?: number; cash?: number };
+        goals?: { goal_id: string; goal_name: string; deducted: number }[];
+    } | null;
 }
 
 export interface LendingRecord {
@@ -214,7 +224,7 @@ export function computeFinancialSummary(dataset: DashboardDataset): FinancialSum
 
     const reservedSavings = Math.max(
         0,
-        reservedSavingsFromGoals > 0 ? reservedSavingsFromGoals : netAllocations
+        dataset.savingsGoals.length > 0 ? reservedSavingsFromGoals : netAllocations
     );
     const availableToSpend = Math.max(0, totalMoney - reservedSavings);
 

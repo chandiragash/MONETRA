@@ -9,6 +9,7 @@ create table if not exists public.account_conversions (
     conversion_type text not null check (conversion_type in ('account_to_cash', 'cash_to_account')),
     from_account text not null check (from_account in ('bank', 'cash')),
     to_account text not null check (to_account in ('cash', 'bank')),
+    check (from_account <> to_account),
     entry_mode text not null default 'internal_conversion' check (
         entry_mode in ('internal_conversion', 'real_world_tracking')
     ),
@@ -28,6 +29,9 @@ create table if not exists public.account_conversions (
 
 create index if not exists account_conversions_user_date_idx
     on public.account_conversions (user_id, converted_at desc);
+
+create index if not exists account_conversions_user_type_idx
+    on public.account_conversions (user_id, conversion_type, converted_at desc);
 
 alter table public.account_conversions enable row level security;
 grant select, insert on table public.account_conversions to authenticated;
@@ -130,18 +134,20 @@ begin
     on conflict (user_id, account_type) do nothing;
 
     -- Lock both rows deterministically to avoid race conditions or deadlocks
+    perform 1
+    from public.accounts
+    where user_id = v_user_id
+      and account_type in ('bank', 'cash')
+    order by account_type
+    for update;
+
     select
         coalesce(max(case when account_type = 'bank' then balance end), 0),
         coalesce(max(case when account_type = 'cash' then balance end), 0)
     into v_bank_bal, v_cash_bal
-    from (
-        select account_type, balance
-        from public.accounts
-        where user_id = v_user_id
-          and account_type in ('bank', 'cash')
-        order by account_type
-        for update
-    ) locked_accounts;
+    from public.accounts
+    where user_id = v_user_id
+      and account_type in ('bank', 'cash');
 
     v_from_prev := case when v_from_acct = 'bank' then v_bank_bal else v_cash_bal end;
     v_to_prev := case when v_to_acct = 'bank' then v_bank_bal else v_cash_bal end;
@@ -267,3 +273,6 @@ grant execute on function public.execute_account_cash_conversion(
     uuid,
     date
 ) to authenticated;
+
+-- Reload PostgREST schema cache so the table and RPC are immediately callable
+notify pgrst, 'reload schema';

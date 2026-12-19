@@ -42,11 +42,13 @@ function isMissingRelation(error: { code?: string; message?: string } | null): b
     const msg = (error.message || '').toLowerCase();
     return (
         error.code === '42P01' ||
+        error.code === '42883' ||
         error.code === 'PGRST205' ||
         error.code === 'PGRST202' ||
         msg.includes('does not exist') ||
         msg.includes('could not find the table') ||
-        msg.includes('could not find the function')
+        msg.includes('could not find the function') ||
+        msg.includes('schema cache')
     );
 }
 

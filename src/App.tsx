@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import {
   BrowserRouter,
   Routes,
@@ -14,7 +14,6 @@ import {
   applyAppearancePreferences,
   loadCachedPreferences,
 } from './services/settingsService';
-import { dismissInitialPreloader, isInitialPreloaderVisible } from './utils/preloader';
 
 const Dashboard = lazy(() => import('./pages/dashboard'));
 const FinancialCalendar = lazy(() => import('./pages/calendar'));
@@ -27,10 +26,6 @@ const Reports = lazy(() => import('./pages/reports'));
 const Settings = lazy(() => import('./pages/settings'));
 
 function RouteLoader() {
-  if (isInitialPreloaderVisible()) {
-    return <div style={{ minHeight: '100vh', background: '#080D1B' }} />;
-  }
-
   return (
     <div
       style={{
@@ -50,23 +45,6 @@ function RouteLoader() {
   );
 }
 
-function ReadySignal({ children }: { children: ReactNode }) {
-  useEffect(() => {
-    dismissInitialPreloader();
-  }, []);
-  return <>{children}</>;
-}
-
-function ProtectedModule({ children }: { children: ReactNode }) {
-  return (
-    <ProtectedRoute>
-      <Suspense fallback={<RouteLoader />}>
-        <ReadySignal>{children}</ReadySignal>
-      </Suspense>
-    </ProtectedRoute>
-  );
-}
-
 function App() {
   useEffect(() => {
     applyAppearancePreferences(loadCachedPreferences());
@@ -74,29 +52,94 @@ function App() {
 
   return (
     <BrowserRouter>
-      <Routes>
-        {/* Login */}
-        <Route path="/" element={<ReadySignal><Login /></ReadySignal>} />
-        <Route path="/login" element={<ReadySignal><Login /></ReadySignal>} />
+      <Suspense fallback={<RouteLoader />}>
+        <Routes>
+          {/* Login */}
+          <Route path="/" element={<Login />} />
+          <Route path="/login" element={<Login />} />
 
-        {/* Password Recovery */}
-        <Route path="/forgot-password" element={<ReadySignal><ForgotPassword /></ReadySignal>} />
-        <Route path="/reset-password" element={<ReadySignal><ResetPassword /></ReadySignal>} />
+          {/* Password Recovery */}
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
 
-        {/* Protected Application Modules */}
-        <Route path="/dashboard" element={<ProtectedModule><Dashboard /></ProtectedModule>} />
-        <Route path="/calendar" element={<ProtectedModule><FinancialCalendar /></ProtectedModule>} />
-        <Route path="/spendly" element={<ProtectedModule><Spendly /></ProtectedModule>} />
-        <Route path="/lendly" element={<ProtectedModule><Lendly /></ProtectedModule>} />
-        <Route path="/inflow" element={<ProtectedModule><Inflow /></ProtectedModule>} />
-        <Route path="/saveora" element={<ProtectedModule><Saveora /></ProtectedModule>} />
-        <Route path="/convert" element={<ProtectedModule><AccountConvert /></ProtectedModule>} />
-        <Route path="/reports" element={<ProtectedModule><Reports /></ProtectedModule>} />
-        <Route path="/settings" element={<ProtectedModule><Settings /></ProtectedModule>} />
+          {/* Protected Application Modules */}
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/calendar"
+            element={
+              <ProtectedRoute>
+                <FinancialCalendar />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/spendly"
+            element={
+              <ProtectedRoute>
+                <Spendly />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/lendly"
+            element={
+              <ProtectedRoute>
+                <Lendly />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/inflow"
+            element={
+              <ProtectedRoute>
+                <Inflow />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/saveora"
+            element={
+              <ProtectedRoute>
+                <Saveora />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/convert"
+            element={
+              <ProtectedRoute>
+                <AccountConvert />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/reports"
+            element={
+              <ProtectedRoute>
+                <Reports />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute>
+                <Settings />
+              </ProtectedRoute>
+            }
+          />
 
-        {/* Invalid URL */}
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
+          {/* Invalid URL */}
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

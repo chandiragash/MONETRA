@@ -988,7 +988,24 @@ export default function Reports() {
                                                 {pagedRows.map((r) => (
                                                     <tr key={r.id}>
                                                         <td>{formatShortDate(r.date)}</td>
-                                                        <td className="tx-name">{r.title}</td>
+                                                        <td className="tx-name">
+                                                            <div>{r.title}</div>
+                                                            {Number(r.savingsDeducted ?? 0) > 0 && (
+                                                                <span className="sp-fallback-pill">
+                                                                    Avail:{' '}
+                                                                    {formatCurrency(
+                                                                        Number(
+                                                                            r.availableDeducted ??
+                                                                                0
+                                                                        )
+                                                                    )}{' '}
+                                                                    • Savings:{' '}
+                                                                    {formatCurrency(
+                                                                        Number(r.savingsDeducted)
+                                                                    )}
+                                                                </span>
+                                                            )}
+                                                        </td>
                                                         <td>{r.sourceModule}</td>
                                                         <td>{r.transactionType}</td>
                                                         <td>{r.category}</td>
@@ -1045,6 +1062,16 @@ export default function Reports() {
                                                     {formatShortDate(r.date)} • {r.sourceModule} •{' '}
                                                     {r.transactionType} • {r.account}
                                                 </small>
+                                                {Number(r.savingsDeducted ?? 0) > 0 && (
+                                                    <span className="sp-fallback-pill">
+                                                        Avail:{' '}
+                                                        {formatCurrency(
+                                                            Number(r.availableDeducted ?? 0)
+                                                        )}{' '}
+                                                        • Savings:{' '}
+                                                        {formatCurrency(Number(r.savingsDeducted))}
+                                                    </span>
+                                                )}
                                             </div>
                                         ))}
                                     </div>
@@ -1232,6 +1259,22 @@ export default function Reports() {
                             </p>
                             {viewingRow.description && (
                                 <p className="cal-detail-desc">{viewingRow.description}</p>
+                            )}
+                            {Number(viewingRow.savingsDeducted ?? 0) > 0 && (
+                                <div className="sp-fallback-preview" style={{ marginTop: 6 }}>
+                                    <span>
+                                        Balance Breakdown — Available to Spend:{' '}
+                                        <b>
+                                            {formatCurrency(
+                                                Number(viewingRow.availableDeducted ?? 0)
+                                            )}
+                                        </b>{' '}
+                                        • Savings Reserve:{' '}
+                                        <b>
+                                            {formatCurrency(Number(viewingRow.savingsDeducted))}
+                                        </b>
+                                    </span>
+                                </div>
                             )}
                             <div className="cal-modal-actions">
                                 <button

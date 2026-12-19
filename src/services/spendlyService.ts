@@ -12,6 +12,26 @@ export type PaymentMethodId =
 
 export type RecurringFrequency = 'weekly' | 'monthly' | 'yearly';
 
+export interface ExpenseDeductionGoalItem {
+    goal_id: string;
+    goal_name: string;
+    previous_saved: number;
+    deducted: number;
+    remaining_saved: number;
+}
+
+export interface ExpenseDeductionBreakdown {
+    mode?: string;
+    available_before?: number;
+    savings_before?: number;
+    available_deducted: number;
+    savings_deducted: number;
+    remaining_available?: number;
+    remaining_savings?: number;
+    account_deductions?: { bank?: number; cash?: number };
+    goals?: ExpenseDeductionGoalItem[];
+}
+
 export interface ExpenseRecord {
     id: string;
     user_id: string;
@@ -25,6 +45,9 @@ export interface ExpenseRecord {
     description: string | null;
     receipt_path: string | null;
     recurring_id: string | null;
+    available_deducted?: number | null;
+    savings_deducted?: number | null;
+    deduction_breakdown?: ExpenseDeductionBreakdown | null;
     created_at?: string;
 }
 
@@ -230,10 +253,85 @@ export async function fetchSpendlyData(userId: string): Promise<{
     };
 }
 
+function isMissingFunctionError(error: { code?: string; message?: string } | null): boolean {
+    if (!error) return false;
+    const msg = (error.message || '').toLowerCase();
+    return (
+        error.code === '42883' ||
+        error.code === 'PGRST202' ||
+        msg.includes('could not find the function') ||
+        (msg.includes('function') && msg.includes('does not exist'))
+    );
+}
+
+export interface CreateExpenseResult {
+    expense: ExpenseRecord | null;
+    availableDeducted: number;
+    savingsDeducted: number;
+    remainingAvailable: number;
+    remainingSavings: number;
+    breakdown: ExpenseDeductionBreakdown | null;
+    duplicate: boolean;
+    error: string | null;
+}
+
 export async function createExpense(
     userId: string,
-    input: ExpenseInput
-): Promise<{ expense: ExpenseRecord | null; error: string | null }> {
+    input: ExpenseInput,
+    clientRequestId?: string
+): Promise<CreateExpenseResult> {
+    const { data: rpcData, error: rpcErr } = await supabase.rpc(
+        'create_expense_with_savings_fallback',
+        {
+            p_title: input.title.trim(),
+            p_category: input.category,
+            p_amount: input.amount,
+            p_payment_method: input.payment_method,
+            p_account_type: input.account_type,
+            p_transaction_date: input.transaction_date,
+            p_description: input.description?.trim() || null,
+            p_receipt_path: input.receipt_path ?? null,
+            p_recurring_id: input.recurring_id ?? null,
+            p_client_request_id: clientRequestId ?? null,
+        }
+    );
+
+    if (!rpcErr && rpcData) {
+        const payload = rpcData as {
+            duplicate?: boolean;
+            expense?: ExpenseRecord;
+            available_deducted?: number;
+            savings_deducted?: number;
+            remaining_available?: number;
+            remaining_savings?: number;
+            breakdown?: ExpenseDeductionBreakdown;
+        };
+        return {
+            expense: payload.expense ?? null,
+            availableDeducted: Number(payload.available_deducted ?? 0),
+            savingsDeducted: Number(payload.savings_deducted ?? 0),
+            remainingAvailable: Number(payload.remaining_available ?? 0),
+            remainingSavings: Number(payload.remaining_savings ?? 0),
+            breakdown: payload.breakdown ?? null,
+            duplicate: Boolean(payload.duplicate),
+            error: null,
+        };
+    }
+
+    if (rpcErr && !isMissingFunctionError(rpcErr)) {
+        return {
+            expense: null,
+            availableDeducted: 0,
+            savingsDeducted: 0,
+            remainingAvailable: 0,
+            remainingSavings: 0,
+            breakdown: null,
+            duplicate: false,
+            error: rpcErr.message,
+        };
+    }
+
+    // Fallback when savings-fallback RPC migration hasn't been executed yet
     const { data, error } = await supabase
         .from('transactions')
         .insert({
@@ -253,11 +351,29 @@ export async function createExpense(
         .single();
 
     if (error) {
-        return { expense: null, error: error.message };
+        return {
+            expense: null,
+            availableDeducted: 0,
+            savingsDeducted: 0,
+            remainingAvailable: 0,
+            remainingSavings: 0,
+            breakdown: null,
+            duplicate: false,
+            error: error.message,
+        };
     }
 
     await adjustUserAccountBalance(userId, input.account_type, -input.amount);
-    return { expense: data as ExpenseRecord, error: null };
+    return {
+        expense: data as ExpenseRecord,
+        availableDeducted: input.account_type ? input.amount : 0,
+        savingsDeducted: 0,
+        remainingAvailable: 0,
+        remainingSavings: 0,
+        breakdown: null,
+        duplicate: false,
+        error: null,
+    };
 }
 
 export async function updateExpense(
@@ -298,6 +414,18 @@ export async function deleteExpense(
     userId: string,
     expense: ExpenseRecord
 ): Promise<{ error: string | null }> {
+    const { error: rpcErr } = await supabase.rpc('delete_expense_with_restore', {
+        p_expense_id: expense.id,
+    });
+
+    if (!rpcErr) {
+        return { error: null };
+    }
+
+    if (!isMissingFunctionError(rpcErr)) {
+        return { error: rpcErr.message };
+    }
+
     const { error } = await supabase
         .from('transactions')
         .delete()

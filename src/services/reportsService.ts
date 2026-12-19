@@ -44,6 +44,8 @@ export interface UnifiedReportTransaction {
     description: string | null;
     personName: string | null;
     openRoute: string;
+    availableDeducted?: number | null;
+    savingsDeducted?: number | null;
 }
 
 export interface ReportsRawData {
@@ -210,6 +212,8 @@ export function buildUnifiedTransactions(
             description: tx.description ?? null,
             personName: tx.person_name ?? null,
             openRoute,
+            availableDeducted: tx.available_deducted ?? null,
+            savingsDeducted: tx.savings_deducted ?? null,
         });
     }
 
