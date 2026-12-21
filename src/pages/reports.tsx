@@ -202,6 +202,7 @@ export default function Reports() {
         else if (nav === 'saveora') navigate('/saveora');
         else if (nav === 'custody') navigate('/custody');
         else if (nav === 'convert') navigate('/convert');
+        else if (nav === 'finsight') navigate('/finsight');
         else if (nav === 'settings') navigate('/settings');
         else navigate('/dashboard', { state: { section: nav } });
     };

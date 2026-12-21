@@ -6,6 +6,7 @@ export type NavSection =
     | 'saveora'
     | 'custody'
     | 'convert'
+    | 'finsight'
     | 'calendar'
     | 'reports'
     | 'settings';
@@ -76,6 +77,13 @@ export const NAV_ITEMS: NavItemConfig[] = [
         description: 'Convert balances between Account (Bank) and Cash Wallet with audit history.',
         group: 'FINANCIAL MANAGEMENT',
         route: '/convert',
+    },
+    {
+        id: 'finsight',
+        label: 'FinSight',
+        description: 'Understand your money with spending analysis, financial health score, and AI insights.',
+        group: 'FINANCIAL MANAGEMENT',
+        route: '/finsight',
     },
     {
         id: 'reports',

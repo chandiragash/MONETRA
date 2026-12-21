@@ -23,6 +23,7 @@ const Inflow = lazy(() => import('./pages/inflow'));
 const Saveora = lazy(() => import('./pages/saveora'));
 const Custody = lazy(() => import('./pages/custody'));
 const AccountConvert = lazy(() => import('./pages/convert'));
+const FinSight = lazy(() => import('./pages/finsight'));
 const Reports = lazy(() => import('./pages/reports'));
 const Settings = lazy(() => import('./pages/settings'));
 
@@ -125,6 +126,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <AccountConvert />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/finsight"
+            element={
+              <ProtectedRoute>
+                <FinSight />
               </ProtectedRoute>
             }
           />

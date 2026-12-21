@@ -253,6 +253,10 @@ export default function Inflow() {
             navigate('/convert');
             return;
         }
+        if (nav === 'finsight') {
+            navigate('/finsight');
+            return;
+        }
         if (nav === 'reports') {
             navigate('/reports');
             return;

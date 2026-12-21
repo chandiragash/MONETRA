@@ -291,6 +291,7 @@ export default function Custody() {
         else if (nav === 'inflow') navigate('/inflow');
         else if (nav === 'saveora') navigate('/saveora');
         else if (nav === 'convert') navigate('/convert');
+        else if (nav === 'finsight') navigate('/finsight');
         else if (nav === 'reports') navigate('/reports');
         else if (nav === 'settings') navigate('/settings');
         else navigate('/dashboard', { state: { section: nav } });

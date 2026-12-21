@@ -4,6 +4,7 @@ import {
     ArrowDownLeft,
     ArrowLeftRight,
     BarChart3,
+    BrainCircuit,
     CalendarDays,
     ChevronUp,
     ChevronsLeft,
@@ -52,6 +53,8 @@ function renderNavIcon(id: NavSection) {
             return <HandCoins {...iconProps} />;
         case 'convert':
             return <ArrowLeftRight {...iconProps} />;
+        case 'finsight':
+            return <BrainCircuit {...iconProps} />;
         case 'calendar':
             return <CalendarDays {...iconProps} />;
         case 'reports':

@@ -242,6 +242,7 @@ export default function Settings() {
         else if (nav === 'saveora') navigate('/saveora');
         else if (nav === 'custody') navigate('/custody');
         else if (nav === 'convert') navigate('/convert');
+        else if (nav === 'finsight') navigate('/finsight');
         else if (nav === 'reports') navigate('/reports');
         else navigate('/dashboard');
     };

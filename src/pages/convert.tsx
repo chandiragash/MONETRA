@@ -197,6 +197,7 @@ export default function AccountConvert() {
         else if (nav === 'inflow') navigate('/inflow');
         else if (nav === 'saveora') navigate('/saveora');
         else if (nav === 'custody') navigate('/custody');
+        else if (nav === 'finsight') navigate('/finsight');
         else if (nav === 'reports') navigate('/reports');
         else if (nav === 'settings') navigate('/settings');
         else navigate('/dashboard', { state: { section: nav } });
