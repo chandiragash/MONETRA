@@ -107,7 +107,8 @@ img {
 [data-theme='dark'] .cs-modal-row,
 [data-theme='dark'] .fs-kpi-card:not(.navy):not(.teal-tint),
 [data-theme='dark'] .fs-card,
-[data-theme='dark'] .fs-donut-hole {
+[data-theme='dark'] .fs-donut-hole,
+[data-theme='dark'] .sc-success-card {
   background: #111827;
   border-color: #1E293B;
   color: #F1F5F9;
@@ -127,10 +128,44 @@ img {
 [data-theme='dark'] .fs-mobile-card,
 [data-theme='dark'] .fs-prompt-chip,
 [data-theme='dark'] .fs-mini-link,
-[data-theme='dark'] .fs-confidence-pill {
+[data-theme='dark'] .fs-confidence-pill,
+[data-theme='dark'] .sc-dropzone,
+[data-theme='dark'] .sc-file-strip,
+[data-theme='dark'] .sc-progress-panel,
+[data-theme='dark'] .sc-items-box,
+[data-theme='dark'] .sc-mobile-card,
+[data-theme='dark'] .sc-detail-items li,
+[data-theme='dark'] .sc-pdf-preview,
+[data-theme='dark'] .sc-thumb-placeholder {
   background: #0F172A;
   border-color: #1E293B;
   color: #CBD5E1;
+}
+
+[data-theme='dark'] .sc-dropzone.drag-active,
+[data-theme='dark'] .sc-ocr-summary-box {
+  background: rgba(23, 111, 136, 0.22);
+  border-color: rgba(45, 212, 191, 0.35);
+  color: #CCFBF1;
+}
+
+[data-theme='dark'] .sc-form-grid input,
+[data-theme='dark'] .sc-form-grid select,
+[data-theme='dark'] .sc-full-field textarea,
+[data-theme='dark'] .sc-item-row input,
+[data-theme='dark'] .sc-remove-item-btn {
+  background: #0F172A;
+  border-color: #334155;
+  color: #F1F5F9;
+}
+
+[data-theme='dark'] .sc-title,
+[data-theme='dark'] .sc-dropzone strong,
+[data-theme='dark'] .sc-file-meta strong,
+[data-theme='dark'] .sc-form-grid label,
+[data-theme='dark'] .sc-full-field,
+[data-theme='dark'] .sc-hist-merchant strong {
+  color: #F1F5F9;
 }
 
 [data-theme='dark'] .fs-chat-row.assistant .fs-chat-bubble {
@@ -425,6 +460,7 @@ img {
 :root[data-theme] .sv-btn-primary,
 :root[data-theme] .st-avatar-preview,
 :root[data-theme] .fs-bot-avatar,
+:root[data-theme] .sc-brand-pill,
 :root[data-theme] .dash-bar-fill,
 :root[data-theme] .dash-progress-fill {
   background: var(--monetra-accent, #176F88);

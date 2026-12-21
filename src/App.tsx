@@ -90,6 +90,14 @@ function App() {
             }
           />
           <Route
+            path="/spendly/scanpay"
+            element={
+              <ProtectedRoute>
+                <Spendly initialTab="scanpay" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/lendly"
             element={
               <ProtectedRoute>

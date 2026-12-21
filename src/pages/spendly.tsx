@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
     AlertCircle,
     AlertTriangle,
@@ -12,6 +12,7 @@ import {
     Plus,
     Printer,
     RefreshCw,
+    ScanLine,
     Search,
     Sparkles,
     Trash2,
@@ -22,6 +23,7 @@ import DashboardHeader from '../components/DashboardHeader';
 import Sidebar from '../components/Sidebar';
 import SpendlyCategories from '../components/spendly/SpendlyCategories';
 import SpendlyForm, { type ExpenseSuccessInfo } from '../components/spendly/SpendlyForm';
+import SpendlyScanPay from '../components/spendly/SpendlyScanPay';
 import { fetchDashboardDataset } from '../services/dashboardService';
 import {
     deleteExpense,
@@ -54,11 +56,13 @@ import {
 } from '../utils/spendlyAnalytics';
 import '../styles/dashboard.css';
 import '../styles/spendly.css';
+import '../styles/scanpay.css';
 
-type SpendlyTab =
+export type SpendlyTab =
     | 'overview'
     | 'all'
     | 'add'
+    | 'scanpay'
     | 'categories'
     | 'payment-methods'
     | 'analytics';
@@ -67,6 +71,7 @@ const SPENDLY_TABS: { id: SpendlyTab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'all', label: 'All Expenses' },
     { id: 'add', label: 'Add Expense' },
+    { id: 'scanpay', label: 'ScanPay – Receipt Scanner' },
     { id: 'categories', label: 'Categories' },
     { id: 'payment-methods', label: 'Payment Methods' },
     { id: 'analytics', label: 'Expense Analytics' },
@@ -81,8 +86,13 @@ const EMPTY_DATASET: DashboardDataset = {
 
 const PAGE_SIZE = 10;
 
-export default function Spendly() {
+interface SpendlyProps {
+    initialTab?: SpendlyTab;
+}
+
+export default function Spendly({ initialTab }: SpendlyProps) {
     const navigate = useNavigate();
+    const location = useLocation();
 
     const [userId, setUserId] = useState('');
     const [userEmail, setUserEmail] = useState('');
@@ -90,7 +100,17 @@ export default function Spendly() {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
-    const [activeTab, setActiveTab] = useState<SpendlyTab>('overview');
+    const [activeTab, setActiveTab] = useState<SpendlyTab>(
+        () =>
+            initialTab ??
+            (location.pathname === '/spendly/scanpay' ? 'scanpay' : 'overview')
+    );
+    const currentTab: SpendlyTab =
+        location.pathname === '/spendly/scanpay'
+            ? 'scanpay'
+            : activeTab === 'scanpay'
+              ? 'overview'
+              : activeTab;
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [tablesMissing, setTablesMissing] = useState(false);
@@ -217,9 +237,23 @@ export default function Spendly() {
         }
     };
 
+    const switchSpendlyTab = (tab: SpendlyTab) => {
+        setActiveTab(tab);
+        if (tab === 'scanpay' && location.pathname !== '/spendly/scanpay') {
+            navigate('/spendly/scanpay');
+        } else if (tab !== 'scanpay' && location.pathname === '/spendly/scanpay') {
+            navigate('/spendly');
+        }
+    };
+
     const handleSelectNav = (nav: NavSection) => {
         setMobileDrawerOpen(false);
-        if (nav === 'spendly') return;
+        if (nav === 'spendly') {
+            if (location.pathname === '/spendly/scanpay') {
+                switchSpendlyTab('overview');
+            }
+            return;
+        }
         if (nav === 'calendar') {
             navigate('/calendar');
             return;
@@ -426,7 +460,7 @@ export default function Spendly() {
                                 className="dash-btn-primary"
                                 onClick={() => {
                                     setEditingExpense(null);
-                                    setActiveTab('add');
+                                    switchSpendlyTab('add');
                                 }}
                             >
                                 <Plus size={15} />
@@ -435,7 +469,15 @@ export default function Spendly() {
                             <button
                                 type="button"
                                 className="dash-btn-outline"
-                                onClick={() => setActiveTab('categories')}
+                                onClick={() => switchSpendlyTab('scanpay')}
+                            >
+                                <ScanLine size={15} />
+                                <span>ScanPay</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="dash-btn-outline"
+                                onClick={() => switchSpendlyTab('categories')}
                             >
                                 <Plus size={15} />
                                 <span>Add Category</span>
@@ -465,10 +507,16 @@ export default function Spendly() {
                             <button
                                 key={tab.id}
                                 type="button"
-                                className={`sp-tab ${activeTab === tab.id ? 'active' : ''}`}
-                                onClick={() => setActiveTab(tab.id)}
+                                className={`sp-tab ${currentTab === tab.id ? 'active' : ''}`}
+                                onClick={() => switchSpendlyTab(tab.id)}
+                                style={
+                                    tab.id === 'scanpay'
+                                        ? { display: 'inline-flex', alignItems: 'center', gap: 6 }
+                                        : undefined
+                                }
                             >
-                                {tab.label}
+                                {tab.id === 'scanpay' && <ScanLine size={14} />}
+                                <span>{tab.label}</span>
                             </button>
                         ))}
                     </nav>
@@ -537,7 +585,7 @@ export default function Spendly() {
                     )}
 
                     {/* TAB 1: OVERVIEW */}
-                    {activeTab === 'overview' && (
+                    {currentTab === 'overview' && (
                         <>
                             {/* 6 SUMMARY CARDS */}
                             <section className="sp-kpi-grid" aria-label="Expense Summary">
@@ -820,7 +868,7 @@ export default function Spendly() {
                                                             onClick={() => {
                                                                 setCategoryFilter(seg.category);
                                                                 setPage(1);
-                                                                setActiveTab('all');
+                                                                switchSpendlyTab('all');
                                                             }}
                                                         />
                                                     ))}
@@ -842,7 +890,7 @@ export default function Spendly() {
                                                             onClick={() => {
                                                                 setCategoryFilter(seg.category);
                                                                 setPage(1);
-                                                                setActiveTab('all');
+                                                                switchSpendlyTab('all');
                                                             }}
                                                         >
                                                             <span
@@ -895,7 +943,7 @@ export default function Spendly() {
                     )}
 
                     {/* TAB 2: ALL EXPENSES */}
-                    {activeTab === 'all' && (
+                    {currentTab === 'all' && (
                         <section className="dash-card">
                             <div className="dash-card-head">
                                 <h3>All Expenses ({filteredExpenses.length})</h3>
@@ -1091,7 +1139,7 @@ export default function Spendly() {
                                                                     type="button"
                                                                     onClick={() => {
                                                                         setEditingExpense(exp);
-                                                                        setActiveTab('add');
+                                                                        switchSpendlyTab('add');
                                                                     }}
                                                                     title="Edit expense"
                                                                 >
@@ -1143,7 +1191,7 @@ export default function Spendly() {
                     )}
 
                     {/* TAB 3: ADD / EDIT EXPENSE */}
-                    {activeTab === 'add' && (
+                    {currentTab === 'add' && (
                         <SpendlyForm
                             key={editingExpense?.id ?? 'new-expense'}
                             userId={userId}
@@ -1162,17 +1210,46 @@ export default function Spendly() {
                                     setFallbackNotice(null);
                                 }
                                 refreshAll(msg);
-                                setActiveTab('all');
+                                switchSpendlyTab('all');
                             }}
                             onCancelEdit={() => {
                                 setEditingExpense(null);
-                                setActiveTab('all');
+                                switchSpendlyTab('all');
+                            }}
+                        />
+                    )}
+
+                    {/* TAB 3B: SCANPAY – RECEIPT SCANNER */}
+                    {currentTab === 'scanpay' && (
+                        <SpendlyScanPay
+                            userId={userId}
+                            expenses={expenses}
+                            categories={categories}
+                            accounts={accounts}
+                            borrowedLoans={borrowedLoans}
+                            availableToSpend={dashSummary.availableToSpend}
+                            reservedSavings={dashSummary.reservedSavings}
+                            tablesMissing={tablesMissing}
+                            onExpenseSaved={(msg, info) => {
+                                if (info?.savingsUsed) {
+                                    setFallbackNotice(info);
+                                } else {
+                                    setFallbackNotice(null);
+                                }
+                                refreshAll(msg);
+                            }}
+                            onOpenAllExpenses={(searchMerchant) => {
+                                if (searchMerchant) {
+                                    setSearchQuery(searchMerchant);
+                                    setPage(1);
+                                }
+                                switchSpendlyTab('all');
                             }}
                         />
                     )}
 
                     {/* TAB 4: CATEGORIES & RECURRING */}
-                    {activeTab === 'categories' && (
+                    {currentTab === 'categories' && (
                         <SpendlyCategories
                             userId={userId}
                             categories={categories}
@@ -1184,7 +1261,7 @@ export default function Spendly() {
                     )}
 
                     {/* TAB 5: PAYMENT METHODS */}
-                    {activeTab === 'payment-methods' && (
+                    {currentTab === 'payment-methods' && (
                         <div className="sp-two-col">
                             <section className="dash-card">
                                 <div className="dash-card-head">
@@ -1260,7 +1337,7 @@ export default function Spendly() {
                     )}
 
                     {/* TAB 6: EXPENSE ANALYTICS & REPORTS */}
-                    {activeTab === 'analytics' && (
+                    {currentTab === 'analytics' && (
                         <div className="sp-analytics-stack">
                             <section className="dash-card">
                                 <div className="dash-card-head">
